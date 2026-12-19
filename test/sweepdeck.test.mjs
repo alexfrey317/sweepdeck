@@ -101,12 +101,31 @@ describe('db queue and recurring re-queue', () => {
         endsAt: NOW + 10 * 864e5,
       }, NOW);
 
+      // Daily sweeps are separated from Easy/Hard/Difficult.
+      assert.equal(store.listQueue({ mode: 'easy', nowMs: NOW }).length, 0);
+      assert.equal(store.listQueue({ mode: 'daily', nowMs: NOW }).length, 1);
+      store.upsertSweep({
+        url: 'https://brand.com/once-cash',
+        source: 'test',
+        title: 'One-Time $1,000 Cash Sweepstakes',
+        categories: ['cash'],
+        difficulty: 'easy',
+        platform: 'generic',
+        frequency: 'once',
+        arvUsd: 1000,
+        endsAt: NOW + 10 * 864e5,
+      }, NOW);
       assert.equal(store.listQueue({ mode: 'easy', nowMs: NOW }).length, 1);
+      assert.equal(store.listQueue({ mode: 'daily', nowMs: NOW }).length, 1);
+      const st = store.stats(NOW);
+      assert.equal(st.easy, 1);
+      assert.equal(st.daily, 1);
+
       const entered = store.applyAction(sweep.id, 'enter', NOW);
       assert.equal(entered.status, 'entered');
       assert.equal(entered.entered_count, 1);
       assert.ok(entered.next_entry_at > NOW);
-      assert.equal(store.listQueue({ mode: 'easy', nowMs: NOW }).length, 0);
+      assert.equal(store.listQueue({ mode: 'daily', nowMs: NOW }).length, 0);
 
       // Duplicate enter within 15s is idempotent (no double-counting).
       const dup = store.applyAction(sweep.id, 'enter', NOW + 2000);

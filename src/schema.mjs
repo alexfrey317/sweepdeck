@@ -26,10 +26,11 @@ export const DEFAULT_PROFILE = {
 };
 
 // Single source of truth for mode filters shared by listQueue() and stats().
+// Recurring sweeps (daily/weekly) live exclusively in the Daily tab.
 export const MODE_PREDICATES = {
-  easy: "status = 'queued' AND difficulty = 'easy'",
-  hard: "status = 'queued' AND difficulty = 'hard'",
-  difficult: "status = 'queued' AND difficulty = 'difficult'",
+  easy: "status = 'queued' AND difficulty = 'easy' AND frequency NOT IN ('daily', 'weekly')",
+  hard: "status = 'queued' AND difficulty = 'hard' AND frequency NOT IN ('daily', 'weekly')",
+  difficult: "status = 'queued' AND difficulty = 'difficult' AND frequency NOT IN ('daily', 'weekly')",
   daily: "status = 'queued' AND frequency IN ('daily', 'weekly')",
   saved: "status = 'saved'",
   entered: "status = 'entered'",
