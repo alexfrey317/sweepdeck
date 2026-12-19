@@ -20,7 +20,7 @@
       "matches": [
         "http://127.0.0.1:3195/*",
         "http://localhost:3195/*",
-        "https://sweepdeck.alexfrey317.workers.dev/*"
+        "https://sweepdeck.pages.dev/*"
       ],
       "js": ["bridge.js"],
       "run_at": "document_idle"

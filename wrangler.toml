@@ -1,17 +1,7 @@
 name = "sweepdeck"
-main = "worker/index.mjs"
 compatibility_date = "2026-01-01"
+pages_build_output_dir = "./dist-pages"
 
-[build]
-command = "cp extension/autofill.js public/autofill.js"
-
-[assets]
-directory = "./public"
-binding = "ASSETS"
-run_worker_first = ["/api/*"]
-
-# After running `npx wrangler d1 create sweepdeck`, paste the returned database_id below
-# and run `npx wrangler d1 migrations apply sweepdeck --remote`.
 [[d1_databases]]
 binding = "DB"
 database_name = "sweepdeck"
