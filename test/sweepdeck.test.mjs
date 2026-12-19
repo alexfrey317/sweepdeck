@@ -21,7 +21,7 @@ import {
   syncRssSource,
   syncSitemapSource,
 } from '../src/sources.mjs';
-import { createAppServer } from '../src/server.mjs';
+import { createApiHandler } from '../src/api.mjs';
 import { pushToRemote } from '../src/sync-cli.mjs';
 import { handleWorkerRequest } from '../worker/index.mjs';
 
@@ -263,50 +263,52 @@ describe('sources parsing and rate-limit backoff', () => {
 });
 
 describe('HTTP API end-to-end', () => {
-  it('serves PWA, enforces JSON Content-Type, and handles queue, profile, recipes, and actions', async () => {
-    const { server, store } = createAppServer({ dbPath: ':memory:' });
-    await new Promise(r => server.listen(0, '127.0.0.1', r));
-    const { port } = server.address();
-    const base = `http://127.0.0.1:${port}`;
+  it('enforces JSON Content-Type and handles queue, profile, recipes, and actions', async () => {
+    const store = openDb(':memory:');
+    const handle = createApiHandler({ store, apiToken: 'tok-123' });
+    const req = (path, opts = {}) => handle(new Request(`https://sweepdeck.test${path}`, {
+      ...opts,
+      headers: { authorization: 'Bearer tok-123', ...(opts.headers || {}) },
+    }));
     try {
-      const html = await (await fetch(`${base}/`)).text();
-      assert.match(html, /SweepDeck/);
+      // Auth check: missing token must return 401.
+      const unauth = await handle(new Request('https://sweepdeck.test/api/stats'));
+      assert.equal(unauth.status, 401);
 
       // CSRF protection: text/plain POST must be rejected with 400.
-      const badCt = await fetch(`${base}/api/sweeps`, {
+      const badCt = await req('/api/sweeps', {
         method: 'POST',
         headers: { 'content-type': 'text/plain' },
         body: JSON.stringify({ url: 'https://evil.test/x', title: 'X' }),
       });
       assert.equal(badCt.status, 400);
 
-      const added = await (await fetch(`${base}/api/sweeps`, {
+      const added = await (await req('/api/sweeps', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ url: 'https://airbaton.net/l/demo-trip', title: 'Win $3,000 Resort Trip', arvUsd: 3000 }),
       })).json();
       assert.equal(added.inserted, true);
 
-      const q = await (await fetch(`${base}/api/queue?mode=easy`)).json();
+      const q = await (await req('/api/queue?mode=easy')).json();
       assert.equal(q.items.length, 1);
       assert.equal(q.items[0].platform, 'airbaton');
 
-      const acted = await (await fetch(`${base}/api/sweeps/${q.items[0].id}/action`, {
+      const acted = await (await req(`/api/sweeps/${q.items[0].id}/action`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action: 'enter' }),
       })).json();
       assert.equal(acted.sweep.status, 'entered');
     } finally {
-      server.close();
       store.close();
     }
   });
 });
 
-describe('Chrome extension deterministic autofill engine', () => {
+describe('Deterministic autofill engine', () => {
   it('maps autocomplete tokens before heuristics, guards date/checkboxes, scopes submit to form, and never auto-clicks', () => {
-    const code = readFileSync(new URL('../extension/autofill.js', import.meta.url), 'utf8');
+    const code = readFileSync(new URL('../public/autofill.js', import.meta.url), 'utf8');
     const sandbox = { globalThis: {} };
     sandbox.globalThis = sandbox;
     runInNewContext(code, sandbox);
@@ -623,24 +625,6 @@ describe('Cloudflare Worker + D1 adapter, Bearer auth, and remote ingest push', 
     } finally {
       localStore.close();
       d1.sqlite.close();
-    }
-  });
-
-  it('serves /autofill.js, blocks directory/traversal requests, and enforces optional apiToken on Node server', async () => {
-    const { server, store } = createAppServer({ dbPath: ':memory:', apiToken: 'local-tok' });
-    await new Promise(r => server.listen(0, '127.0.0.1', r));
-    const { port } = server.address();
-    const base = `http://127.0.0.1:${port}`;
-    try {
-      const af = await fetch(`${base}/autofill.js`);
-      assert.equal(af.status, 200);
-      assert.match(await af.text(), /__sweepdeckAutofill/);
-      assert.equal((await fetch(`${base}/../package.json`)).status, 404);
-      assert.equal((await fetch(`${base}/api/stats`)).status, 401);
-      assert.equal((await fetch(`${base}/api/stats`, { headers: { authorization: 'Bearer local-tok' } })).status, 200);
-    } finally {
-      server.close();
-      store.close();
     }
   });
 });

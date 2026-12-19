@@ -17,7 +17,6 @@ const state = {
   items: [],
   history: [],
   pendingSweep: null,
-  extensionReady: false,
   nativeReady: Boolean(window.__SWEEPDECK_NATIVE__),
   profile: loadLocalProfile(),
   apiToken: localStorage.getItem(TOKEN_KEY) || '',
@@ -62,9 +61,6 @@ function updateBridgeBadge() {
   const badge = $('extBadge');
   if (state.nativeReady) {
     badge.textContent = 'iOS Native Autofill active (Keychain PII)';
-    badge.classList.add('ok');
-  } else if (state.extensionReady) {
-    badge.textContent = 'Chrome extension connected (on-device PII)';
     badge.classList.add('ok');
   }
 }
@@ -231,7 +227,7 @@ function setPending(item) {
     bar.classList.add('hidden');
     return;
   }
-  $('pendingLabel').textContent = (state.extensionReady || state.nativeReady)
+  $('pendingLabel').textContent = state.nativeReady
     ? `Autofilling "${item.title.slice(0, 38)}" — click Submit there or confirm here:`
     : `Opened "${item.title.slice(0, 38)}" — submit in browser, then confirm:`;
   bar.classList.remove('hidden');
@@ -247,8 +243,6 @@ function openAndPrefill(item) {
   const sweep = { id: item.id, url: item.url, platform: item.platform, title: item.title };
   if (state.nativeReady && window.webkit?.messageHandlers?.sweepdeck?.postMessage) {
     window.webkit.messageHandlers.sweepdeck.postMessage({ type: 'open', sweep, profile: state.profile });
-  } else if (state.extensionReady) {
-    window.postMessage({ type: 'SWEEPDECK_OPEN', sweep, apiToken: state.apiToken, profile: state.profile }, location.origin);
   } else {
     window.open(item.url, 'sweepdeck_entry', 'noopener');
   }
@@ -370,17 +364,6 @@ window.__sweepdeckNativeReceive = msg => {
     });
   }
 };
-
-window.addEventListener('message', event => {
-  if (event.source !== window || event.origin !== location.origin || !event.data) return;
-  if (event.data.type === 'SWEEPDECK_EXT_READY') {
-    state.extensionReady = true;
-    updateBridgeBadge();
-    syncBridgeConfig();
-  } else if (event.data.type === 'SWEEPDECK_ENTERED' && event.data.sweepId) {
-    removeCardAndRefresh(Number(event.data.sweepId)).catch(() => {});
-  }
-});
 
 // UI Wiring
 $('modeTabs').addEventListener('click', e => {

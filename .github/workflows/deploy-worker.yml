@@ -21,8 +21,5 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          mkdir -p dist-pages
-          cp -r public/* dist-pages/
-          cp extension/autofill.js dist-pages/autofill.js
           npx --yes wrangler d1 migrations apply sweepdeck --remote
           npx --yes wrangler pages deploy --branch main

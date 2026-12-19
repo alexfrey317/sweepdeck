@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - 'ios/**'
-      - 'extension/autofill.js'
+      - 'public/autofill.js'
       - '.github/workflows/build-ipa.yml'
   workflow_dispatch:
 
@@ -18,7 +18,7 @@ jobs:
       - name: Bundle canonical autofill.js fallback into iOS resources
         run: |
           mkdir -p ios/SweepDeck/Resources
-          cp extension/autofill.js ios/SweepDeck/Resources/autofill.js
+          cp public/autofill.js ios/SweepDeck/Resources/autofill.js
 
       - name: Install XcodeGen
         run: brew install xcodegen
