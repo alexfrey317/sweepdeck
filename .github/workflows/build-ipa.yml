@@ -1,0 +1,59 @@
+name: Build SweepDeck iOS IPA (LiveContainer)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - 'extension/autofill.js'
+      - '.github/workflows/build-ipa.yml'
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bundle canonical autofill.js fallback into iOS resources
+        run: |
+          mkdir -p ios/SweepDeck/Resources
+          cp extension/autofill.js ios/SweepDeck/Resources/autofill.js
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios/SweepDeck
+        run: xcodegen generate
+
+      - name: Build unsigned SweepDeck.app for iPhoneOS
+        working-directory: ios/SweepDeck
+        run: |
+          xcodebuild \
+            -project SweepDeck.xcodeproj \
+            -scheme SweepDeck \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+
+      - name: Package unsigned SweepDeck.ipa for LiveContainer
+        run: |
+          APP_PATH="ios/SweepDeck/build/Build/Products/Release-iphoneos/SweepDeck.app"
+          test -d "$APP_PATH"
+          mkdir -p dist/Payload
+          cp -R "$APP_PATH" dist/Payload/SweepDeck.app
+          (cd dist && zip -qry ../SweepDeck.ipa Payload)
+          ls -lh SweepDeck.ipa
+
+      - name: Upload SweepDeck.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SweepDeck-ipa
+          path: SweepDeck.ipa
+          retention-days: 90

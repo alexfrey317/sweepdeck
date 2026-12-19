@@ -1,0 +1,12 @@
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+public/autofill.js
+ios/SweepDeck/Resources/autofill.js
+ios/SweepDeck/SweepDeck.xcodeproj/
+ios/SweepDeck/build/
+dist/
+SweepDeck.ipa
+.wrangler/
+

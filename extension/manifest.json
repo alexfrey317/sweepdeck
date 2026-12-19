@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "SweepDeck Autofill Companion",
+  "version": "0.1.0",
+  "description": "Deterministic human-in-the-loop sweepstakes form prefill for SweepDeck. Never auto-submits.",
+  "permissions": ["tabs", "scripting", "activeTab", "storage"],
+  "host_permissions": [
+    "http://127.0.0.1:3195/*",
+    "http://localhost:3195/*",
+    "<all_urls>"
+  ],
+  "action": {
+    "default_title": "SweepDeck: Prefill This Page"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1:3195/*",
+        "http://localhost:3195/*",
+        "https://sweepdeck.alexfrey317.workers.dev/*"
+      ],
+      "js": ["bridge.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

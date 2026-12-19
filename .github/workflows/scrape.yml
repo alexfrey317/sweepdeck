@@ -1,0 +1,68 @@
+name: Polite Delta Scrape
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      groups:
+        description: 'Space-separated source groups (local, rss, sitemaps, agencies)'
+        required: false
+        default: 'rss sitemaps'
+      push_all:
+        description: 'Push full local catalog instead of delta since last successful push'
+        type: boolean
+        default: false
+
+concurrency:
+  group: sweepdeck-polite-scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Restore polite crawl state (ETags, seen URLs, host backoff, push watermark)
+        uses: actions/cache/restore@v4
+        with:
+          path: data/sweepdeck.sqlite*
+          key: sweepdeck-crawl-${{ github.run_id }}
+          restore-keys: |
+            sweepdeck-crawl-
+
+      - name: Run polite delta sync and push to Cloudflare Worker
+        env:
+          SWEEPDECK_REMOTE_URL: ${{ secrets.SWEEPDECK_REMOTE_URL }}
+          SWEEPDECK_INGEST_TOKEN: ${{ secrets.SWEEPDECK_INGEST_TOKEN }}
+          SYNC_GROUPS: ${{ github.event.inputs.groups || 'rss sitemaps' }}
+          PUSH_ALL: ${{ github.event.inputs.push_all }}
+        run: |
+          read -ra SOURCE_GROUPS <<< "$SYNC_GROUPS"
+          VALID_GROUPS=()
+          for g in "${SOURCE_GROUPS[@]}"; do
+            case "$g" in
+              local|rss|sitemaps|agencies) VALID_GROUPS+=("$g") ;;
+              *) echo "Unsupported group: $g" >&2; exit 1 ;;
+            esac
+          done
+          if [ "${#VALID_GROUPS[@]}" -eq 0 ]; then
+            VALID_GROUPS=(rss sitemaps)
+          fi
+          FLAG="--push"
+          if [ "$PUSH_ALL" = "true" ]; then
+            FLAG="--push-all"
+          fi
+          node src/sync-cli.mjs "${VALID_GROUPS[@]}" "$FLAG"
+
+      - name: Save polite crawl state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/sweepdeck.sqlite*
+          key: sweepdeck-crawl-${{ github.run_id }}
