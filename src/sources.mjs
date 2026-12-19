@@ -8,9 +8,10 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { gunzipSync } from 'node:zlib';
 import { classifySweep, normalizeUrl, shouldSkipSlug } from './classify.mjs';
 
-const USER_AGENT = 'SweepDeck/0.1 (+local-personal-aggregator)';
+const USER_AGENT = 'Mozilla/5.0 (compatible; SweepDeck/0.1; +local-personal-aggregator)';
 const DEFAULT_DELAY_MS = 2000;
 const HOST_DELAY_MS = {
   'www.freebieshark.com': 30_000,
@@ -69,6 +70,19 @@ export function parseRssItems(xml) {
     if (link || title) items.push({ link, title, html: `${encoded}\n${description}`, categories, pubDate });
   }
   return items;
+}
+
+export function parseWpJsonItems(json) {
+  let rows;
+  try { rows = JSON.parse(String(json || '[]')); } catch { return []; }
+  if (!Array.isArray(rows)) return [];
+  return rows.map(p => ({
+    link: String(p?.link || '').trim(),
+    title: stripHtml(p?.title?.rendered || ''),
+    html: String(p?.content?.rendered || ''),
+    categories: [],
+    pubDate: String(p?.date || ''),
+  })).filter(it => it.link || it.title);
 }
 
 export function parseSitemapLocs(xml) {
@@ -162,30 +176,41 @@ export function createPoliteFetcher({ store = null, fetchImpl = fetch, delayScal
 
     setHost({ host, last_hit_at: hitAt, backoff_until: 0, consecutive_errors: 0 });
     if (res.status === 304) return { status: 304, notModified: true, body: '', etag, lastModified };
+    const raw = Buffer.from(await res.arrayBuffer());
+    const body = raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b
+      ? gunzipSync(raw).toString('utf8')
+      : raw.toString('utf8');
     return {
       status: res.status,
       notModified: false,
-      body: await res.text(),
+      body,
       etag: res.headers?.get?.('etag') || etag,
       lastModified: res.headers?.get?.('last-modified') || lastModified,
     };
   };
 }
 
+const WP_FIELDS = 'per_page=100&_fields=link,title,content,date';
+
 export const RSS_SOURCES = [
-  { id: 'freebieshark', feedUrl: 'https://www.freebieshark.com/feed', host: 'www.freebieshark.com', maxDetailFetches: 2, cooldownMs: 30 * 60e3 },
-  { id: 'sweetiessweeps', feedUrl: 'https://sweetiessweeps.com/feed/', host: 'sweetiessweeps.com', maxDetailFetches: 8, cooldownMs: 30 * 60e3 },
-  { id: 'sweepstakesbible', feedUrl: 'https://www.sweepstakesbible.com/feed', host: 'www.sweepstakesbible.com', maxDetailFetches: 8, cooldownMs: 30 * 60e3 },
-  { id: 'sweepstakeslovers', feedUrl: 'https://www.sweepstakeslovers.com/feed/', host: 'www.sweepstakeslovers.com', maxDetailFetches: 5, cooldownMs: 30 * 60e3 },
-  { id: 'contestbee', feedUrl: 'https://www.contestbee.com/feed/', host: 'www.contestbee.com', maxDetailFetches: 5, cooldownMs: 30 * 60e3 },
-  { id: 'thefreebieguy', feedUrl: 'https://thefreebieguy.com/feed/', host: 'thefreebieguy.com', maxDetailFetches: 2, cooldownMs: 30 * 60e3 },
+  { id: 'freebieshark', format: 'wp-json', feedUrl: `https://www.freebieshark.com/wp-json/wp/v2/posts?${WP_FIELDS}`, host: 'www.freebieshark.com', maxDetailFetches: 2, cooldownMs: 30 * 60e3 },
+  { id: 'sweetiessweeps', format: 'wp-json', feedUrl: `https://sweetiessweeps.com/wp-json/wp/v2/posts?${WP_FIELDS}`, host: 'sweetiessweeps.com', maxDetailFetches: 6, cooldownMs: 30 * 60e3 },
+  { id: 'thefreebieguy', format: 'wp-json', feedUrl: `https://thefreebieguy.com/wp-json/wp/v2/posts?${WP_FIELDS}`, host: 'thefreebieguy.com', maxDetailFetches: 2, cooldownMs: 30 * 60e3 },
+  { id: 'contestbee', format: 'wp-json', feedUrl: `https://www.contestbee.com/wp-json/wp/v2/posts?${WP_FIELDS}`, host: 'www.contestbee.com', maxDetailFetches: 4, cooldownMs: 30 * 60e3 },
+  { id: 'online_sweepstakes', format: 'wp-json', feedUrl: `https://www.online-sweepstakes.com/wp-json/wp/v2/posts?${WP_FIELDS}`, host: 'www.online-sweepstakes.com', maxDetailFetches: 4, cooldownMs: 30 * 60e3 },
+  { id: 'sweepstakesbible', feedUrl: 'https://www.sweepstakesbible.com/feed', host: 'www.sweepstakesbible.com', maxDetailFetches: 12, cooldownMs: 30 * 60e3 },
+  { id: 'sweepstakeslovers', feedUrl: 'https://www.sweepstakeslovers.com/feed/', host: 'www.sweepstakeslovers.com', maxDetailFetches: 8, cooldownMs: 30 * 60e3 },
+  { id: 'hip2save', feedUrl: 'https://hip2save.com/category/sweepstakes/feed/', host: 'hip2save.com', maxDetailFetches: 10, cooldownMs: 60 * 60e3 },
+  { id: 'sweeps4bloggers', feedUrl: 'https://www.sweeps4bloggers.com/feed/', host: 'www.sweeps4bloggers.com', maxDetailFetches: 8, cooldownMs: 60 * 60e3 },
+  { id: 'infinitesweeps', feedUrl: 'https://www.infinitesweeps.com/rss/', host: 'www.infinitesweeps.com', maxDetailFetches: 10, cooldownMs: 60 * 60e3 },
+  { id: 'giveawaybase', feedUrl: 'https://www.giveawaybase.com/feed/', host: 'www.giveawaybase.com', maxDetailFetches: 8, cooldownMs: 60 * 60e3 },
 ];
 
 export const SITEMAP_SOURCES = [
-  { id: 'sweepstoday', sitemapUrl: 'https://sweepstoday.com/sitemap.xml', host: 'sweepstoday.com', pathRe: /^\/sweepstakes\/[a-z0-9-]+$/i, maxDetailFetches: 8, cooldownMs: 4 * 3600e3 },
-  { id: 'sweepsadvantage', sitemapUrl: 'https://www.sweepsadvantage.com/sitemap-new.php', host: 'www.sweepsadvantage.com', pathRe: /^\/[a-z0-9-]+sweepstakes$/i, maxDetailFetches: 8, cooldownMs: 4 * 3600e3 },
-  { id: 'wowsweepstakes', sitemapUrl: 'https://www.wowsweepstakes.com/sitemaps/sitemap-index.xml', host: 'www.wowsweepstakes.com', pathRe: /^\/directory\/\d+-/i, maxDetailFetches: 6, cooldownMs: 4 * 3600e3 },
-  { id: 'sweepstakesradar', sitemapUrl: 'https://www.sweepstakesradar.com/sitemap.xml', host: 'www.sweepstakesradar.com', pathRe: /^\/sweepstakes\/[a-z0-9-]+/i, maxDetailFetches: 6, cooldownMs: 4 * 3600e3 },
+  { id: 'sweepstoday', sitemapUrl: 'https://sweepstoday.com/sitemap.xml', host: 'sweepstoday.com', pathRe: /^\/sweepstakes\/[a-z0-9-]+$/i, maxDetailFetches: 15, cooldownMs: 4 * 3600e3 },
+  { id: 'sweepsadvantage', sitemapUrl: 'https://www.sweepsadvantage.com/sitemap-new.php', host: 'www.sweepsadvantage.com', pathRe: /^\/[a-z0-9-]+sweepstakes$/i, maxDetailFetches: 15, cooldownMs: 4 * 3600e3 },
+  { id: 'wowsweepstakes', sitemapUrl: 'https://www.wowsweepstakes.com/sitemaps/sitemap-index.xml', host: 'www.wowsweepstakes.com', pathRe: /^\/directory\/\d+-/i, maxDetailFetches: 15, cooldownMs: 4 * 3600e3 },
+  { id: 'sweepstakesradar', sitemapUrl: 'https://www.sweepstakesradar.com/sitemap.xml', host: 'www.sweepstakesradar.com', pathRe: /^\/listing\/[a-z0-9-]+/i, maxDetailFetches: 15, cooldownMs: 4 * 3600e3 },
 ];
 
 function ingestCandidate(store, candidate, nowMs) {
@@ -320,7 +345,8 @@ export function syncRssSource(store, src, fetcher, nowMs = Date.now()) {
     let detailFetches = 0;
     let hitBudget = false;
 
-    for (const item of parseRssItems(res.body)) {
+    const parsedItems = src.format === 'wp-json' ? parseWpJsonItems(res.body) : parseRssItems(res.body);
+    for (const item of parsedItems) {
       const listingKey = normalizeUrl(item.link) || `${src.id}:${item.title}`;
       if (store.hasSeenListing(listingKey)) continue;
       if (item.link && shouldSkipSlug(item.link)) {
@@ -368,8 +394,8 @@ export function syncSitemapSource(store, src, fetcher, nowMs = Date.now()) {
     if (res.status >= 400) throw new Error(`HTTP ${res.status}`);
 
     let entries = parseSitemapLocs(res.body);
-    const childXml = entries.find(e => /\.xml(\?|$)/i.test(e.loc) && /sweep|directory|listing|post/i.test(e.loc))
-      || entries.find(e => /\.xml(\?|$)/i.test(e.loc));
+    const childXml = entries.find(e => /\.xml(?:\.gz)?(\?|$)/i.test(e.loc) && /sweep|directory|listing|post|sitemap/i.test(e.loc))
+      || entries.find(e => /\.xml(?:\.gz)?(\?|$)/i.test(e.loc));
     if (childXml) {
       const sub = await fetcher(childXml.loc);
       if (sub.status >= 400) throw new Error(`Child sitemap HTTP ${sub.status}`);

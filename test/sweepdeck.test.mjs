@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { runInNewContext } from 'node:vm';
 import {
@@ -16,7 +17,9 @@ import {
   extractExternalLinks,
   parseRssItems,
   parseSitemapLocs,
+  parseWpJsonItems,
   syncRssSource,
+  syncSitemapSource,
 } from '../src/sources.mjs';
 import { createAppServer } from '../src/server.mjs';
 import { pushToRemote } from '../src/sync-cli.mjs';
@@ -211,6 +214,29 @@ describe('sources parsing and rate-limit backoff', () => {
       assert.equal(partial.added, 1);
       assert.equal(store.getSourceState('agg_rss').etag, null);
       assert.equal(store.hasSeenListing('https://agg.test/post-b'), false);
+
+      const wpParsed = parseWpJsonItems(JSON.stringify([
+        { link: 'https://wp.test/p1', title: { rendered: 'Win $2,500 Cash &amp; Trip' }, content: { rendered: '<a href="https://promo.test/go">Enter Here</a>' }, date: '2026-12-19' },
+      ]));
+      assert.equal(wpParsed.length, 1);
+      assert.equal(wpParsed[0].title, 'Win $2,500 Cash & Trip');
+
+      const gzChild = gzipSync('<urlset><url><loc>https://gz.test/directory/99-hawaii-trip</loc><lastmod>2026-12-19</lastmod></url></urlset>');
+      const gzFetcher = createPoliteFetcher({
+        store,
+        delayScale: 0,
+        clock: () => NOW,
+        fetchImpl: async url => {
+          if (url.endsWith('index.xml')) return new Response('<sitemapindex><sitemap><loc>https://gz.test/sitemaps/sitemap.xml.gz</loc></sitemap></sitemapindex>', { status: 200 });
+          if (url.endsWith('.xml.gz')) return new Response(gzChild, { status: 200 });
+          return new Response('<h1>Win a Hawaii Trip ($5,000 ARV)</h1><a href="https://resort.test/enter">Enter Now</a>', { status: 200 });
+        },
+      });
+      const gzRes = await syncSitemapSource(store, {
+        id: 'gz_sm', sitemapUrl: 'https://gz.test/index.xml', host: 'gz.test', pathRe: /^\/directory\/\d+-/i, maxDetailFetches: 2,
+      }, gzFetcher, NOW);
+      assert.equal(gzRes.ok, true);
+      assert.equal(gzRes.added, 1);
     } finally {
       store.close();
     }
