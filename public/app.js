@@ -455,7 +455,7 @@ async function refreshStats() {
   const pill = $('todayStat');
   if (state.realm === 'instagram') {
     const hr = getIgHourlyCount();
-    pill.textContent = `${hr}/${IG_HOURLY_LIMIT} hr · ${s.enteredToday}d`;
+    pill.textContent = `${hr}/${IG_HOURLY_LIMIT} hr`;
     pill.classList.toggle('warn', hr >= 12);
   } else {
     pill.textContent = `${s.enteredToday} today`;
