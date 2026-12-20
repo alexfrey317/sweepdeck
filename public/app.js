@@ -97,6 +97,24 @@ function esc(s) {
   return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+function summarizePrize(item) {
+  const text = `${item.title || ''}\n${item.prize_summary || ''}`;
+  const m = text.match(/(?:grand prize|prize(?:\s+package)?|chance to win|enter to win|could win|win)\s*[:–-]?\s*([^.!?\n;|]{5,90})/i);
+  let phrase = m ? m[1] : (item.title || '');
+  phrase = phrase
+    .replace(/\b(?:sweepstakes|giveaway|contest|instant win game|promotion)\b.*$/i, '')
+    .replace(/\s+(?:from|with|by|at|via|courtesy of)\s+[^,]{2,40}$/i, '')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s:–-]+|[\s,:–-]+$/g, '');
+  const arv = fmtArv(item.arv_usd);
+  if (phrase.length < 4) {
+    const cat = (item.categories || []).filter(c => c !== 'other')[0] || 'Prize';
+    phrase = cat.charAt(0).toUpperCase() + cat.slice(1);
+  }
+  if (arv && !phrase.includes('$')) return `${arv} — ${phrase}`;
+  return phrase;
+}
+
 function renderDeck() {
   const deck = $('deck');
   deck.innerHTML = '';
@@ -134,7 +152,8 @@ function renderDeck() {
           ${cats}
         </div>
         <h2>${esc(item.title)}</h2>
-        <p class="card-summary">${esc(item.prize_summary || item.instructions || 'Click Open & Fill to prefill in your browser.')}</p>
+        <div class="prize-line" title="${esc(summarizePrize(item))}"><span class="prize-tag">WIN</span><span class="prize-text">${esc(summarizePrize(item))}</span></div>
+        <p class="card-summary">${esc(item.prize_summary || item.instructions || 'Swipe right to open & prefill.')}</p>
       </div>
       <div>
         <div class="card-meta">
