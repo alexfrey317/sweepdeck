@@ -439,14 +439,6 @@ $('catPills').addEventListener('click', e => {
   loadQueue();
 });
 
-$('btnRefresh').addEventListener('click', () => {
-  if (state.nativeReady && window.webkit?.messageHandlers?.sweepdeck?.postMessage) {
-    window.webkit.messageHandlers.sweepdeck.postMessage({ type: 'refresh' });
-  }
-  const u = new URL(location.href);
-  u.searchParams.set('_r', String(Date.now()));
-  location.replace(u.toString());
-});
 $('btnSkip').addEventListener('click', () => actOnTop('skip', null, { reason: 'not_interested' }));
 $('quickSkipRow').addEventListener('click', e => {
   const reasonBtn = e.target.closest('[data-skip-reason]');
