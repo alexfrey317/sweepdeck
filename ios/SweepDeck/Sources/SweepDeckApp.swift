@@ -77,6 +77,7 @@ final class AppModel: ObservableObject {
     @Published var serverURL: String
     @Published var apiToken: String
     @Published var showSettings: Bool
+    @Published var realm: String = UserDefaults.standard.string(forKey: "sweepdeck_realm") ?? "web"
     @Published var activeSweep: SweepTarget?
     @Published var autofillScript: String = ""
     @Published var recipes: [String: Any] = [:]
@@ -166,6 +167,13 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func setRealm(_ next: String) {
+        let clean = next == "instagram" ? "instagram" : "web"
+        realm = clean
+        UserDefaults.standard.set(clean, forKey: "sweepdeck_realm")
+        sendToDeck(["type": "setRealm", "realm": clean])
+    }
+
     func markEntered(sweepId: Int) {
         DispatchQueue.main.async { [weak self] in
             self?.activeSweep = nil
@@ -200,7 +208,7 @@ struct RootView: View {
                     SettingsView(model: model)
                 }
             }
-            .navigationTitle("SweepDeck")
+            .navigationTitle(model.showSettings ? "Settings" : "SweepDeck")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -213,6 +221,19 @@ struct RootView: View {
                         }
                     }
                 }
+                ToolbarItem(placement: .principal) {
+                    if !model.showSettings && model.normalizedBaseURL != nil {
+                        Picker("Mode", selection: Binding(
+                            get: { model.realm },
+                            set: { model.setRealm($0) }
+                        )) {
+                            Text("Web").tag("web")
+                            Text("Instagram").tag("instagram")
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 190)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         model.showSettings.toggle()
@@ -222,6 +243,7 @@ struct RootView: View {
                 }
             }
         }
+        .tint(model.realm == "instagram" ? .pink : .green)
         .sheet(item: $model.activeSweep) { sweep in
             SponsorBrowserSheet(sweep: sweep, model: model)
         }
@@ -370,6 +392,8 @@ struct DeckWebView: UIViewRepresentable {
                 "type": "ready",
                 "apiToken": model.apiToken,
                 "profile": model.profile,
+                "realm": model.realm,
+                "nativeRealmSwitcher": true,
             ])
         }
 

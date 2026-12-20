@@ -364,7 +364,7 @@ function openAndPrefill(item) {
   if (isIg && igComment) navigator.clipboard?.writeText(igComment).catch(() => {});
   setPending(item);
   const sweep = { id: item.id, url: item.url, platform: item.platform, title: item.title };
-  const profilePayload = isIg ? { ...state.profile, commentTemplate: igComment } : state.profile;
+  const profilePayload = isIg ? { ...state.profile, igComment } : state.profile;
   if (state.nativeReady && window.webkit?.messageHandlers?.sweepdeck?.postMessage) {
     window.webkit.messageHandlers.sweepdeck.postMessage({ type: 'open', sweep, profile: profilePayload });
   } else {
@@ -501,6 +501,19 @@ async function triggerSync(groups) {
   }, 1500);
 }
 
+function switchRealm(nextRealm, reload = true) {
+  const clean = nextRealm === 'instagram' ? 'instagram' : 'web';
+  if (clean === state.realm && reload) return;
+  if (state.realm === 'web' && clean === 'instagram') state.lastWebMode = state.mode;
+  state.realm = clean;
+  localStorage.setItem(REALM_KEY, state.realm);
+  state.mode = state.realm === 'instagram' ? 'instagram' : state.lastWebMode;
+  document.querySelectorAll('.mode').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+  applyRealmUI();
+  setPending(null);
+  if (reload) Promise.all([loadQueue(), refreshStats()]).catch(() => {});
+}
+
 // Extension & native iOS bridge messages.
 window.__sweepdeckNativeReceive = msg => {
   if (!msg) return;
@@ -514,10 +527,16 @@ window.__sweepdeckNativeReceive = msg => {
       state.profile = { ...DEFAULT_PROFILE, ...msg.profile };
       localStorage.setItem(PROFILE_KEY, JSON.stringify(state.profile));
     }
+    if (msg.nativeRealmSwitcher) {
+      $('realmSwitch')?.classList.add('hidden');
+      if (msg.realm) switchRealm(msg.realm, false);
+    }
     const dlg = $('authDialog');
     if (dlg?.open) dlg.close();
     updateBridgeBadge();
     Promise.all([loadQueue(), refreshStats()]).catch(() => {});
+  } else if (msg.type === 'setRealm' && msg.realm) {
+    switchRealm(msg.realm, true);
   } else if (msg.type === 'entered' && msg.sweepId) {
     actOnTop('enter', Number(msg.sweepId)).catch(err => {
       console.error('Failed to persist entry:', err);
@@ -528,15 +547,8 @@ window.__sweepdeckNativeReceive = msg => {
 // UI Wiring
 $('realmSwitch').addEventListener('click', e => {
   const btn = e.target.closest('.realm');
-  if (!btn || btn.dataset.realm === state.realm) return;
-  if (state.realm === 'web') state.lastWebMode = state.mode;
-  state.realm = btn.dataset.realm;
-  localStorage.setItem(REALM_KEY, state.realm);
-  state.mode = state.realm === 'instagram' ? 'instagram' : state.lastWebMode;
-  document.querySelectorAll('.mode').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
-  applyRealmUI();
-  setPending(null);
-  Promise.all([loadQueue(), refreshStats()]).catch(() => {});
+  if (!btn) return;
+  switchRealm(btn.dataset.realm, true);
 });
 
 $('modeTabs').addEventListener('click', e => {

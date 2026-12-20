@@ -459,7 +459,7 @@
       setTimeout(() => autoAcceptCookies(document), 900);
     }
     if (payload.sweep?.platform === 'instagram' || host === 'instagram.com' || host.endsWith('.instagram.com')) {
-      const comment = String(payload.profile?.commentTemplate || '').trim();
+      const comment = String(payload.profile?.igComment || payload.profile?.commentTemplate || '').trim();
       const count = fillInstagramComment(document, comment);
       if (!count && comment && typeof setTimeout === 'function') {
         setTimeout(() => fillInstagramComment(document, comment), 900);
