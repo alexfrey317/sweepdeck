@@ -41,6 +41,7 @@ export function openDb(dbPath) {
       frequency TEXT NOT NULL DEFAULT 'once',
       ends_at INTEGER,
       status TEXT NOT NULL DEFAULT 'queued',
+      skip_reason TEXT,
       entered_count INTEGER NOT NULL DEFAULT 0,
       last_action_at INTEGER,
       next_entry_at INTEGER,
@@ -92,6 +93,7 @@ export function openDb(dbPath) {
 
   const cols = db.prepare('PRAGMA table_info(sweeps)').all().map(c => c.name);
   if (!cols.includes('prev_state')) db.exec('ALTER TABLE sweeps ADD COLUMN prev_state TEXT');
+  if (!cols.includes('skip_reason')) db.exec('ALTER TABLE sweeps ADD COLUMN skip_reason TEXT');
 
   const q = {
     upsertSweep: db.prepare(UPSERT_SWEEP_SQL),
@@ -205,10 +207,10 @@ export function openDb(dbPath) {
     getKv: key => q.getKv.get(key)?.v ?? null,
     setKv: (key, val) => q.setKv.run(key, String(val)),
 
-    applyAction(id, action, nowMs = Date.now()) {
+    applyAction(id, action, nowMs = Date.now(), opts = {}) {
       const row = q.getSweep.get(Number(id));
       if (!row) return null;
-      const transition = computeActionTransition(row, action, nowMs);
+      const transition = computeActionTransition(row, action, nowMs, opts);
       db.prepare(transition.sql).run(...transition.params);
       return hydrateSweep(q.getSweep.get(row.id));
     },

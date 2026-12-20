@@ -160,16 +160,27 @@ export function buildStatsQuery(nowMs = Date.now()) {
   };
 }
 
-export function computeActionTransition(row, action, nowMs = Date.now()) {
+export const SKIP_REASONS = new Set(['not_interested', 'wrong_group', 'broken']);
+export const RECLASSIFY_TARGETS = new Set(['easy', 'hard', 'difficult', 'daily']);
+
+export function computeActionTransition(row, action, nowMs = Date.now(), opts = {}) {
   if (action === 'undo') {
     const prev = row.prev_state ? JSON.parse(row.prev_state) : null;
     return {
-      sql: 'UPDATE sweeps SET status = ?, entered_count = ?, last_action_at = ?, next_entry_at = ?, prev_state = NULL, updated_at = ? WHERE id = ?',
+      sql: `
+        UPDATE sweeps
+        SET status = ?, entered_count = ?, last_action_at = ?, next_entry_at = ?,
+            skip_reason = ?, difficulty = ?, frequency = ?, prev_state = NULL, updated_at = ?
+        WHERE id = ?
+      `,
       params: [
         prev?.status ?? 'queued',
         prev?.entered_count ?? row.entered_count,
         prev?.last_action_at ?? null,
         prev?.next_entry_at ?? null,
+        prev?.skip_reason ?? null,
+        prev?.difficulty ?? row.difficulty,
+        prev?.frequency ?? row.frequency,
         nowMs,
         row.id,
       ],
@@ -181,6 +192,9 @@ export function computeActionTransition(row, action, nowMs = Date.now()) {
     entered_count: row.entered_count,
     last_action_at: row.last_action_at,
     next_entry_at: row.next_entry_at,
+    skip_reason: row.skip_reason ?? null,
+    difficulty: row.difficulty,
+    frequency: row.frequency,
   });
 
   if (action === 'enter') {
@@ -198,6 +212,7 @@ export function computeActionTransition(row, action, nowMs = Date.now()) {
               WHEN frequency = 'weekly' THEN ?
               ELSE NULL
             END,
+            skip_reason = NULL,
             prev_state = ?,
             updated_at = ?
         WHERE id = ?
@@ -207,17 +222,43 @@ export function computeActionTransition(row, action, nowMs = Date.now()) {
     };
   }
 
-  if (action === 'skip' || action === 'save') {
-    const nextStatus = action === 'skip' ? 'skipped' : 'saved';
+  if (action === 'skip') {
+    const reason = opts.reason == null ? 'not_interested' : String(opts.reason);
+    if (!SKIP_REASONS.has(reason)) throw new HttpError(400, `Unsupported skip reason: ${reason}`);
     return {
-      sql: 'UPDATE sweeps SET status = ?, last_action_at = ?, prev_state = ?, updated_at = ? WHERE id = ?',
-      params: [nextStatus, nowMs, snapshot, nowMs, row.id],
+      sql: "UPDATE sweeps SET status = 'skipped', skip_reason = ?, last_action_at = ?, prev_state = ?, updated_at = ? WHERE id = ?",
+      params: [reason, nowMs, snapshot, nowMs, row.id],
+    };
+  }
+
+  if (action === 'reclassify') {
+    const target = String(opts.target || '');
+    if (!RECLASSIFY_TARGETS.has(target)) throw new HttpError(400, `Unsupported target group: ${target}`);
+    const nextDifficulty = target === 'daily' ? row.difficulty : target;
+    const nextFrequency = target === 'daily'
+      ? 'daily'
+      : (row.frequency === 'daily' || row.frequency === 'weekly' ? 'once' : row.frequency);
+    return {
+      sql: `
+        UPDATE sweeps
+        SET status = 'queued', difficulty = ?, frequency = ?, skip_reason = 'wrong_group',
+            last_action_at = ?, prev_state = ?, updated_at = ?
+        WHERE id = ?
+      `,
+      params: [nextDifficulty, nextFrequency, nowMs, snapshot, nowMs, row.id],
+    };
+  }
+
+  if (action === 'save') {
+    return {
+      sql: "UPDATE sweeps SET status = 'saved', skip_reason = NULL, last_action_at = ?, prev_state = ?, updated_at = ? WHERE id = ?",
+      params: [nowMs, snapshot, nowMs, row.id],
     };
   }
 
   if (action === 'requeue') {
     return {
-      sql: "UPDATE sweeps SET status = 'queued', next_entry_at = NULL, prev_state = ?, updated_at = ? WHERE id = ?",
+      sql: "UPDATE sweeps SET status = 'queued', next_entry_at = NULL, skip_reason = NULL, prev_state = ?, updated_at = ? WHERE id = ?",
       params: [snapshot, nowMs, row.id],
     };
   }

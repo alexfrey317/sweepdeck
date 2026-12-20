@@ -287,16 +287,30 @@ async function removeCardAndRefresh(id) {
   if (state.items.length < 5) await loadQueue();
 }
 
-async function actOnTop(action, explicitId = null) {
+async function actOnTop(action, explicitId = null, extra = {}) {
   const targetId = explicitId ? Number(explicitId) : state.items[0]?.id;
   if (!targetId || state.inFlight.has(targetId)) return;
   state.inFlight.add(targetId);
   try {
-    await api(`/api/sweeps/${targetId}/action`, { method: 'POST', body: JSON.stringify({ action }) });
+    await api(`/api/sweeps/${targetId}/action`, {
+      method: 'POST',
+      body: JSON.stringify({ action, ...extra }),
+    });
     await removeCardAndRefresh(targetId);
   } finally {
     state.inFlight.delete(targetId);
   }
+}
+
+function openSkipSheet() {
+  const top = state.items[0];
+  if (!top) return;
+  const picker = $('groupPicker');
+  picker.classList.add('hidden');
+  picker.querySelectorAll('[data-reclassify]').forEach(btn => {
+    btn.classList.toggle('hidden', btn.dataset.reclassify === state.mode);
+  });
+  $('skipDialog').showModal();
 }
 
 async function undoLast() {
@@ -412,10 +426,27 @@ $('catPills').addEventListener('click', e => {
   loadQueue();
 });
 
-$('btnSkip').addEventListener('click', () => actOnTop('skip'));
+$('btnSkip').addEventListener('click', openSkipSheet);
+$('btnWrongGroup').addEventListener('click', () => $('groupPicker').classList.toggle('hidden'));
+$('skipDialog').addEventListener('click', e => {
+  const reasonBtn = e.target.closest('[data-skip-reason]');
+  if (reasonBtn) {
+    $('skipDialog').close();
+    actOnTop('skip', null, { reason: reasonBtn.dataset.skipReason });
+    return;
+  }
+  const moveBtn = e.target.closest('[data-reclassify]');
+  if (moveBtn) {
+    $('skipDialog').close();
+    actOnTop('reclassify', null, { target: moveBtn.dataset.reclassify });
+  }
+});
 $('btnSave').addEventListener('click', () => actOnTop('save'));
 $('btnUndo').addEventListener('click', undoLast);
 $('btnEnter').addEventListener('click', () => openAndPrefill(state.items[0]));
+$('btnPendingBroken').addEventListener('click', () => {
+  if (state.pendingSweep) actOnTop('skip', state.pendingSweep.id, { reason: 'broken' });
+});
 $('btnConfirmEntered').addEventListener('click', () => {
   if (state.pendingSweep) actOnTop('enter', state.pendingSweep.id);
 });

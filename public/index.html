@@ -54,7 +54,10 @@
 
       <div class="pending-bar hidden" id="pendingBar">
         <span id="pendingLabel">Opened in browser — finish Submit, then confirm:</span>
-        <button class="btn primary" id="btnConfirmEntered">Mark Entered</button>
+        <div class="pending-actions">
+          <button class="btn danger" id="btnPendingBroken">Doesn't work</button>
+          <button class="btn primary" id="btnConfirmEntered">Mark Entered</button>
+        </div>
       </div>
 
       <div class="controls">
@@ -133,6 +136,34 @@
         <button type="submit" class="btn primary">Add to Deck</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog class="drawer skip-sheet" id="skipDialog">
+    <div class="drawer-head">
+      <h2>Skip Sweepstakes</h2>
+      <button type="button" class="close-btn" data-close>✕</button>
+    </div>
+    <div class="skip-options">
+      <button type="button" class="skip-opt" data-skip-reason="not_interested">
+        <strong>✕ Not interested</strong>
+        <span>Hide this prize from the queue</span>
+      </button>
+      <button type="button" class="skip-opt" id="btnWrongGroup">
+        <strong>⇄ Incorrect group</strong>
+        <span>Move to the right tab or skip</span>
+      </button>
+      <div class="group-picker hidden" id="groupPicker">
+        <button type="button" class="btn" data-reclassify="easy">Easy</button>
+        <button type="button" class="btn" data-reclassify="hard">Hard</button>
+        <button type="button" class="btn" data-reclassify="difficult">Difficult</button>
+        <button type="button" class="btn" data-reclassify="daily">Daily</button>
+        <button type="button" class="btn danger" data-skip-reason="wrong_group">Just skip</button>
+      </div>
+      <button type="button" class="skip-opt broken" data-skip-reason="broken">
+        <strong>⚠ Doesn't work</strong>
+        <span>Broken link, ended, or form error</span>
+      </button>
+    </div>
   </dialog>
 
   <dialog class="drawer" id="authDialog">

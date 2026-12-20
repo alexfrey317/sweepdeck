@@ -143,11 +143,30 @@ describe('db queue and recurring re-queue', () => {
       const tomorrow = enteredAgain.next_entry_at + 1000;
       assert.equal(store.listQueue({ mode: 'daily', nowMs: tomorrow }).length, 1);
 
-      // Save -> skip -> undo restores 'saved' rather than blindly forcing 'queued'.
+      // Save -> skip (with reason) -> undo restores 'saved' and clears skip_reason.
       store.applyAction(sweep.id, 'save', tomorrow);
-      store.applyAction(sweep.id, 'skip', tomorrow + 1000);
+      const brokenSkip = store.applyAction(sweep.id, 'skip', tomorrow + 1000, { reason: 'broken' });
+      assert.equal(brokenSkip.status, 'skipped');
+      assert.equal(brokenSkip.skip_reason, 'broken');
       const undoneSkip = store.applyAction(sweep.id, 'undo', tomorrow + 2000);
       assert.equal(undoneSkip.status, 'saved');
+      assert.equal(undoneSkip.skip_reason, null);
+
+      // Reclassify daily -> hard moves out of Daily into Hard, and undo restores daily frequency.
+      const movedHard = store.applyAction(sweep.id, 'reclassify', tomorrow + 3000, { target: 'hard' });
+      assert.equal(movedHard.status, 'queued');
+      assert.equal(movedHard.difficulty, 'hard');
+      assert.equal(movedHard.frequency, 'once');
+      assert.equal(movedHard.skip_reason, 'wrong_group');
+      assert.equal(store.listQueue({ mode: 'hard', nowMs: tomorrow + 3000 }).length, 1);
+      assert.equal(store.listQueue({ mode: 'daily', nowMs: tomorrow + 3000 }).length, 0);
+      const undoneMove = store.applyAction(sweep.id, 'undo', tomorrow + 4000);
+      assert.equal(undoneMove.status, 'saved');
+      assert.equal(undoneMove.difficulty, 'easy');
+      assert.equal(undoneMove.frequency, 'daily');
+      assert.equal(undoneMove.skip_reason, null);
+      assert.throws(() => store.applyAction(sweep.id, 'skip', tomorrow + 5000, { reason: 'bogus' }));
+      assert.throws(() => store.applyAction(sweep.id, 'reclassify', tomorrow + 5000, { target: 'bogus' }));
 
       const saved = store.saveProfile({ firstName: 'Alex', state: 'WI', email: 'alex@example.com' });
       assert.equal(saved.firstName, 'Alex');
@@ -460,8 +479,8 @@ describe('Deterministic autofill engine', () => {
 
 function createD1Shim() {
   const sqlite = new DatabaseSync(':memory:');
-  const migrationSql = readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8');
-  sqlite.exec(migrationSql);
+  sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('../migrations/0002_skip_reason.sql', import.meta.url), 'utf8'));
   const shim = {
     sqlite,
     queryCount: 0,

@@ -123,7 +123,10 @@ export function createApiHandler({
       const actionMatch = path.match(/^\/api\/sweeps\/(\d+)\/action$/);
       if (actionMatch && request.method === 'POST') {
         const body = await readJson(request);
-        const updated = await store.applyAction(actionMatch[1], body.action);
+        const updated = await store.applyAction(actionMatch[1], body.action, Date.now(), {
+          reason: body.reason,
+          target: body.target,
+        });
         if (!updated) return jsonResponse({ error: 'Sweep not found' }, 404, cors);
         return jsonResponse({ sweep: updated }, 200, cors);
       }

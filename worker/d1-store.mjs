@@ -67,10 +67,10 @@ export function createD1Store(db) {
       return (results || []).map(hydrateSweep);
     },
 
-    async applyAction(id, action, nowMs = Date.now()) {
+    async applyAction(id, action, nowMs = Date.now(), opts = {}) {
       const row = await db.prepare('SELECT * FROM sweeps WHERE id = ?').bind(Number(id)).first();
       if (!row) return null;
-      const transition = computeActionTransition(row, action, nowMs);
+      const transition = computeActionTransition(row, action, nowMs, opts);
       await db.prepare(transition.sql).bind(...transition.params).run();
       const fresh = await db.prepare('SELECT * FROM sweeps WHERE id = ?').bind(row.id).first();
       return hydrateSweep(fresh);
