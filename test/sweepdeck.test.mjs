@@ -478,7 +478,7 @@ describe('Deterministic autofill engine', () => {
     });
     assert.equal(blocked.count, 0);
 
-    // Allowed host wires form submit -> native WKWebView SWEEPDECK_SUBMITTED notification.
+    // Allowed host fills the form without auto-submitting or auto-closing the sheet on submit.
     firstName.value = '';
     const allowed = iosSandbox.__sweepdeckAutofill.runFill({
       allowedHost: 'sponsor.example',
@@ -486,11 +486,8 @@ describe('Deterministic autofill engine', () => {
       sweep: { id: 42, platform: 'viralsweep' },
     });
     assert.ok(allowed.count >= 1);
-    assert.equal(submitListeners.length, 1);
-    submitListeners[0]();
-    assert.equal(nativeMsgs.length, 2);
-    assert.equal(nativeMsgs[1].type, 'SWEEPDECK_SUBMITTED');
-    assert.equal(nativeMsgs[1].sweep.id, 42);
+    assert.equal(submitListeners.length, 0);
+    assert.equal(nativeMsgs.length, 1);
 
     // Cookie consent auto-accept: clicks banner button, never clicks inside a <form>.
     let formBtnClicked = false;

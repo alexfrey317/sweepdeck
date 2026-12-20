@@ -442,21 +442,13 @@
     return 1;
   }
 
-  function wireSubmit(doc, { sweep, submitBtn, targetForm }) {
-    if (submitBtn) {
-      if (submitBtn.style) {
-        submitBtn.style.outline = '3px solid #22c55e';
-        submitBtn.style.outlineOffset = '3px';
-      }
-      submitBtn.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  function highlightSubmit(submitBtn) {
+    if (!submitBtn) return;
+    if (submitBtn.style) {
+      submitBtn.style.outline = '3px solid #22c55e';
+      submitBtn.style.outlineOffset = '3px';
     }
-    // Listen to real form submit (fires only after HTML5 validation passes), not arbitrary clicks.
-    if (targetForm && !targetForm.dataset?.sweepdeckWired) {
-      if (targetForm.dataset) targetForm.dataset.sweepdeckWired = '1';
-      targetForm.addEventListener?.('submit', () => {
-        notifyHost({ type: 'SWEEPDECK_SUBMITTED', sweep });
-      });
-    }
+    submitBtn.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
   }
 
   const DEFAULT_WIDGET_HOSTS = [
@@ -509,7 +501,7 @@
       platform: payload.sweep?.platform || 'generic',
       recipe: payload.recipe || null,
     });
-    wireSubmit(document, { sweep: payload.sweep, submitBtn: res.submitBtn, targetForm: res.targetForm });
+    highlightSubmit(res.submitBtn);
     return { ok: true, count: res.count, filled: res.filled };
   }
 
