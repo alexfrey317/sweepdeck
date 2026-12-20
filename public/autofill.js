@@ -319,7 +319,7 @@
     }
   }
 
-  function wireSubmitAndHud(doc, { count, sweep, submitBtn, targetForm }) {
+  function wireSubmit(doc, { sweep, submitBtn, targetForm }) {
     if (submitBtn) {
       if (submitBtn.style) {
         submitBtn.style.outline = '3px solid #22c55e';
@@ -334,37 +334,6 @@
         notifyHost({ type: 'SWEEPDECK_SUBMITTED', sweep });
       });
     }
-
-    if (!doc.body || typeof window === 'undefined' || window !== window.top) return;
-
-    let host = doc.getElementById('sweepdeck-hud-host');
-    if (!host) {
-      host = doc.createElement('div');
-      host.id = 'sweepdeck-hud-host';
-      host.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:2147483647;';
-      doc.body.appendChild(host);
-    }
-    const root = host.shadowRoot || host.attachShadow({ mode: 'open' });
-    root.innerHTML = `
-      <style>
-        .bar { font: 600 13px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-          background:#0b1020; color:#f8fafc; border:2px solid #22c55e; border-radius:14px;
-          padding:10px 14px; box-shadow:0 12px 30px rgba(0,0,0,0.45); display:flex; align-items:center; gap:10px; }
-        button { background:#1e293b; color:#f8fafc; border:1px solid rgba(255,255,255,0.2);
-          border-radius:8px; padding:6px 10px; font-weight:600; cursor:pointer; }
-        button.ok { background:#22c55e; color:#052e16; border:none; }
-      </style>
-      <div class="bar">
-        <span>SweepDeck: filled <strong>${count}</strong> field${count === 1 ? '' : 's'} — verify &amp; click Submit</span>
-        <button id="sd-refill">Re-fill</button>
-        <button id="sd-done" class="ok">Mark Entered</button>
-      </div>
-    `;
-    root.getElementById('sd-refill').onclick = () => notifyHost({ type: 'SWEEPDECK_REFILL' });
-    root.getElementById('sd-done').onclick = () => {
-      notifyHost({ type: 'SWEEPDECK_SUBMITTED', sweep });
-      host.remove();
-    };
   }
 
   const DEFAULT_WIDGET_HOSTS = [
@@ -388,7 +357,7 @@
       platform: payload.sweep?.platform || 'generic',
       recipe: payload.recipe || null,
     });
-    wireSubmitAndHud(document, { count: res.count, sweep: payload.sweep, submitBtn: res.submitBtn, targetForm: res.targetForm });
+    wireSubmit(document, { sweep: payload.sweep, submitBtn: res.submitBtn, targetForm: res.targetForm });
     return { ok: true, count: res.count, filled: res.filled };
   }
 

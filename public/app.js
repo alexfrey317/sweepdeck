@@ -278,7 +278,8 @@ function openAndPrefill(item) {
 }
 
 async function removeCardAndRefresh(id) {
-  state.history.push({ id });
+  const removed = state.items.find(x => x.id === id) || null;
+  state.history.push({ id, item: removed, mode: state.mode });
   $('btnUndo').disabled = false;
   state.items = state.items.filter(x => x.id !== id);
   if (state.pendingSweep?.id === id) setPending(null);
@@ -315,10 +316,23 @@ function openSkipSheet() {
 
 async function undoLast() {
   const last = state.history.pop();
-  if (!last) return;
+  if (!last || state.inFlight.has(last.id)) return;
   $('btnUndo').disabled = state.history.length === 0;
-  await api(`/api/sweeps/${last.id}/action`, { method: 'POST', body: JSON.stringify({ action: 'undo' }) });
-  await Promise.all([loadQueue(), refreshStats()]);
+  const optimistic = Boolean(last.item && last.mode === state.mode && !state.items.some(x => x.id === last.id));
+  if (optimistic) {
+    state.items.unshift(last.item);
+    renderDeck();
+  }
+  state.inFlight.add(last.id);
+  try {
+    await api(`/api/sweeps/${last.id}/action`, { method: 'POST', body: JSON.stringify({ action: 'undo' }) });
+    await (optimistic ? refreshStats() : Promise.all([loadQueue(), refreshStats()]));
+  } catch (err) {
+    await Promise.all([loadQueue(), refreshStats()]);
+    throw err;
+  } finally {
+    state.inFlight.delete(last.id);
+  }
 }
 
 async function loadQueue() {
