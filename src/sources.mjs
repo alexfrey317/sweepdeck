@@ -21,7 +21,7 @@ const HOST_DELAY_MS = {
   'crt.sh': 5000,
 };
 
-const SKIP_LINK_RE = /(?:facebook\.com\/sharer|twitter\.com\/intent|pinterest\.com\/pin|reddit\.com\/submit|mailto:|javascript:|wordpress\.org|gravatar\.com|feedburner\.com|googletagmanager|doubleclick|amazon\.com\/dp|amzn\.to|apple\.com\/app|play\.google\.com|wp-content\/uploads|fonts\.googleapis|\.(?:jpe?g|png|gif|webp|svg)(?:\?|$))/i;
+const SKIP_LINK_RE = /(?:facebook\.com\/sharer|twitter\.com\/intent|pinterest\.com\/pin|reddit\.com\/submit|mailto:|javascript:|wordpress\.org|gravatar\.com|feedburner\.com|googletagmanager|doubleclick|amazon\.com\/dp|amzn\.to|apps?\.apple\.com|itunes\.apple\.com|play\.google\.com|wp-content\/uploads|fonts\.googleapis|\.(?:jpe?g|png|gif|webp|svg)(?:\?|$))/i;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 

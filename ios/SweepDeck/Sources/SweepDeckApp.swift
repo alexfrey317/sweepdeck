@@ -51,6 +51,18 @@ final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
+private let trackerBlockRulesJSON = """
+[
+  {
+    "trigger": {
+      "url-filter": "^https?://([^/]+\\\\.)?(googletagmanager\\\\.com|google-analytics\\\\.com|doubleclick\\\\.net|googlesyndication\\\\.com|googleadservices\\\\.com|connect\\\\.facebook\\\\.net|analytics\\\\.tiktok\\\\.com|bat\\\\.bing\\\\.com|snap\\\\.licdn\\\\.com|static\\\\.hotjar\\\\.com|criteo\\\\.com|criteo\\\\.net|taboola\\\\.com|outbrain\\\\.com|clarity\\\\.ms|fullstory\\\\.com|quantserve\\\\.com|adroll\\\\.com|scorecardresearch\\\\.com|newrelic\\\\.com|nr-data\\\\.net)/",
+      "load-type": ["third-party"]
+    },
+    "action": { "type": "block" }
+  }
+]
+"""
+
 final class AppModel: ObservableObject {
     @Published var serverURL: String
     @Published var apiToken: String
@@ -60,6 +72,8 @@ final class AppModel: ObservableObject {
     @Published var recipes: [String: Any] = [:]
     @Published var profile: [String: Any]
 
+    let sharedProcessPool = WKProcessPool()
+    var trackerRuleList: WKContentRuleList?
     weak var deckWebView: WKWebView?
 
     init() {
@@ -71,6 +85,12 @@ final class AppModel: ObservableObject {
         if let bundled = Bundle.main.url(forResource: "autofill", withExtension: "js"),
            let src = try? String(contentsOf: bundled, encoding: .utf8) {
             self.autofillScript = src
+        }
+        WKContentRuleListStore.default().compileContentRuleList(
+            forIdentifier: "sweepdeck-trackers-v1",
+            encodedContentRuleList: trackerBlockRulesJSON
+        ) { [weak self] list, _ in
+            DispatchQueue.main.async { self?.trackerRuleList = list }
         }
     }
 
@@ -260,6 +280,7 @@ struct DeckWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
+        cfg.processPool = model.sharedProcessPool
         cfg.allowsInlineMediaPlayback = true
         let ucc = WKUserContentController()
         ucc.add(WeakScriptHandler(context.coordinator), name: "sweepdeck")
@@ -363,6 +384,7 @@ struct SponsorBrowserSheet: View {
     let sweep: SweepTarget
     @ObservedObject var model: AppModel
     @State private var currentURL: URL
+    @State private var loadProgress: Double = 0.05
     @State private var refillNonce = 0
 
     init(sweep: SweepTarget, model: AppModel) {
@@ -373,27 +395,34 @@ struct SponsorBrowserSheet: View {
 
     var body: some View {
         NavigationStack {
-            SponsorWebView(sweep: sweep, model: model, currentURL: $currentURL, refillNonce: refillNonce)
-                .ignoresSafeArea(edges: .bottom)
-                .navigationTitle(sweep.title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Close") { model.activeSweep = nil }
-                    }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button("Re-fill") { refillNonce += 1 }
-                        Button {
-                            if isSafeHTTPURL(currentURL) { UIApplication.shared.open(currentURL) }
-                        } label: {
-                            Image(systemName: "safari")
-                        }
-                        Button("Entered") {
-                            model.markEntered(sweepId: sweep.id)
-                        }
-                        .fontWeight(.semibold)
-                    }
+            VStack(spacing: 0) {
+                if loadProgress < 1.0 {
+                    ProgressView(value: loadProgress)
+                        .progressViewStyle(.linear)
+                        .tint(.accentColor)
                 }
+                SponsorWebView(sweep: sweep, model: model, currentURL: $currentURL, loadProgress: $loadProgress, refillNonce: refillNonce)
+                    .ignoresSafeArea(edges: .bottom)
+            }
+            .navigationTitle(sweep.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Close") { model.activeSweep = nil }
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("Re-fill") { refillNonce += 1 }
+                    Button {
+                        if isSafeHTTPURL(currentURL) { UIApplication.shared.open(currentURL) }
+                    } label: {
+                        Image(systemName: "safari")
+                    }
+                    Button("Entered") {
+                        model.markEntered(sweepId: sweep.id)
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
         }
     }
 }
@@ -416,14 +445,19 @@ struct SponsorWebView: UIViewRepresentable {
     let sweep: SweepTarget
     @ObservedObject var model: AppModel
     @Binding var currentURL: URL
+    @Binding var loadProgress: Double
     let refillNonce: Int
 
-    func makeCoordinator() -> Coordinator { Coordinator(sweep: sweep, model: model, currentURL: $currentURL) }
+    func makeCoordinator() -> Coordinator { Coordinator(sweep: sweep, model: model, currentURL: $currentURL, loadProgress: $loadProgress) }
 
     func makeUIView(context: Context) -> WKWebView {
         let cfg = WKWebViewConfiguration()
+        cfg.processPool = model.sharedProcessPool
         cfg.allowsInlineMediaPlayback = true
         let ucc = WKUserContentController()
+        if let rules = model.trackerRuleList {
+            ucc.add(rules)
+        }
         // Run autofill and its message bridge in WKContentWorld.defaultClient (isolated from page JS).
         // Profile PII is never embedded in a WKUserScript; Swift dispatches it only to verified frames.
         ucc.add(WeakScriptHandler(context.coordinator), contentWorld: .defaultClient, name: "sweepdeck")
@@ -439,8 +473,9 @@ struct SponsorWebView: UIViewRepresentable {
         cfg.userContentController = ucc
 
         let webView = WKWebView(frame: .zero, configuration: cfg)
+        webView.allowsBackForwardNavigationGestures = true
         webView.navigationDelegate = context.coordinator
-        context.coordinator.webView = webView
+        context.coordinator.attach(webView)
         webView.load(URLRequest(url: sweep.url))
         return webView
     }
@@ -456,17 +491,32 @@ struct SponsorWebView: UIViewRepresentable {
         let sweep: SweepTarget
         let model: AppModel
         @Binding var currentURL: URL
+        @Binding var loadProgress: Double
         weak var webView: WKWebView?
+        private var progressObs: NSKeyValueObservation?
         var lastRefillNonce = 0
         var allowedHost: String
         var lockedLandingHost = false
         var verifiedFrames: [String: WKFrameInfo] = [:]
 
-        init(sweep: SweepTarget, model: AppModel, currentURL: Binding<URL>) {
+        init(sweep: SweepTarget, model: AppModel, currentURL: Binding<URL>, loadProgress: Binding<Double>) {
             self.sweep = sweep
             self.model = model
             self._currentURL = currentURL
+            self._loadProgress = loadProgress
             self.allowedHost = cleanHostName(sweep.url.host ?? "")
+        }
+
+        func attach(_ wv: WKWebView) {
+            self.webView = wv
+            progressObs = wv.observe(\.estimatedProgress, options: [.new]) { [weak self] view, _ in
+                let p = max(0.05, view.estimatedProgress)
+                DispatchQueue.main.async { self?.loadProgress = p }
+            }
+        }
+
+        deinit {
+            progressObs?.invalidate()
         }
 
         private func frameKey(_ info: WKFrameInfo) -> String {
