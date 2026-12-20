@@ -413,6 +413,27 @@
     return false;
   }
 
+  function slimInstagramPage(doc) {
+    if (!doc) return;
+    if ((doc.head || doc.documentElement) && !doc.getElementById?.('sweepdeck-ig-slim-css')) {
+      const style = doc.createElement?.('style');
+      if (style) {
+        style.id = 'sweepdeck-ig-slim-css';
+        style.textContent = [
+          'a[href*="applink.instagram.com"],a[href*="itunes.apple.com"],a[href*="apps.apple.com"]{display:none!important;}',
+          '*,*::before,*::after{scroll-behavior:auto!important;}',
+        ].join('');
+        (doc.head || doc.documentElement).appendChild?.(style);
+      }
+    }
+    for (const v of Array.from(doc.querySelectorAll?.('video') || [])) {
+      try {
+        v.autoplay = false;
+        v.pause?.();
+      } catch {}
+    }
+  }
+
   function fillInstagramComment(doc, comment) {
     if (!doc || !comment) return 0;
     const box = doc.querySelector?.('textarea[aria-label*="comment" i], textarea[placeholder*="comment" i]');
@@ -459,6 +480,7 @@
       setTimeout(() => autoAcceptCookies(document), 900);
     }
     if (payload.sweep?.platform === 'instagram' || host === 'instagram.com' || host.endsWith('.instagram.com')) {
+      slimInstagramPage(document);
       const list = Array.isArray(payload.profile?.igComments)
         ? payload.profile.igComments.map(c => String(c || '').trim()).filter(Boolean)
         : [];

@@ -51,6 +51,19 @@ final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
+/// Forwards messages from the persistent warm Instagram WKWebView to the active sheet coordinator.
+final class ForwardScriptHandler: NSObject, WKScriptMessageHandler {
+    weak var active: WKScriptMessageHandler?
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        active?.userContentController(controller, didReceive: message)
+    }
+}
+
+private func isInstagramTarget(platform: String, url: URL) -> Bool {
+    let host = cleanHostName(url.host ?? "")
+    return platform == "instagram" || host == "instagram.com" || host.hasSuffix(".instagram.com")
+}
+
 // Native WebKit content blocker: strips third-party ad networks, programmatic bidders,
 // trackers, and ad containers in C++ before first paint. First-party sponsor pages,
 // forms, and captchas (reCAPTCHA, hCaptcha, Turnstile) are never blocked.
@@ -69,6 +82,12 @@ private let trackerBlockRulesJSON = """
       "type": "css-display-none",
       "selector": "ins.adsbygoogle, [id^='google_ads_iframe'], [id^='div-gpt-ad'], [data-ad-slot], [data-google-query-id], .OUTBRAIN, [id^='taboola-'], [class*='adthrive'], [class*='raptive-'], [class*='mv-ad-'], [id^='mediavine-'], [id^='ezoic-pub-ad'], .ezoic-ad, [class*='sticky-ad'], [id*='sticky-ad']"
     }
+  },
+  {
+    "trigger": {
+      "url-filter": "^https?://([^/]+\\\\.)?instagram\\\\.com/(logging/|ajax/bz|api/v1/logging/|logging_client_events)"
+    },
+    "action": { "type": "block" }
   }
 ]
 """
@@ -78,7 +97,7 @@ final class AppModel: ObservableObject {
     @Published var apiToken: String
     @Published var showSettings: Bool
     @Published var realm: String = UserDefaults.standard.string(forKey: "sweepdeck_realm") ?? "web"
-    @Published var openIgInNativeApp: Bool = UserDefaults.standard.object(forKey: "sweepdeck_ig_native_app") as? Bool ?? true
+    @Published var openIgInNativeApp: Bool = UserDefaults.standard.object(forKey: "sweepdeck_ig_native_app") as? Bool ?? false
     @Published var activeSweep: SweepTarget?
     @Published var autofillScript: String = ""
     @Published var recipes: [String: Any] = [:]
@@ -87,6 +106,8 @@ final class AppModel: ObservableObject {
     let sharedProcessPool = WKProcessPool()
     var trackerRuleList: WKContentRuleList?
     weak var deckWebView: WKWebView?
+    private var warmIgWebView: WKWebView?
+    private let igScriptProxy = ForwardScriptHandler()
 
     init() {
         let savedURL = KeychainStore.get("server_url") ?? ""
@@ -99,10 +120,46 @@ final class AppModel: ObservableObject {
             self.autofillScript = src
         }
         WKContentRuleListStore.default().compileContentRuleList(
-            forIdentifier: "sweepdeck-adblock-v2",
+            forIdentifier: "sweepdeck-adblock-v3",
             encodedContentRuleList: trackerBlockRulesJSON
         ) { [weak self] list, _ in
             DispatchQueue.main.async { self?.trackerRuleList = list }
+        }
+    }
+
+    func acquireIgWebView(coordinator: WKNavigationDelegate & WKScriptMessageHandler) -> WKWebView {
+        igScriptProxy.active = coordinator
+        if let existing = warmIgWebView {
+            existing.navigationDelegate = coordinator
+            return existing
+        }
+        let cfg = WKWebViewConfiguration()
+        cfg.processPool = sharedProcessPool
+        cfg.allowsInlineMediaPlayback = true
+        cfg.mediaTypesRequiringUserActionForPlayback = .all
+        let ucc = WKUserContentController()
+        if let rules = trackerRuleList { ucc.add(rules) }
+        ucc.add(igScriptProxy, contentWorld: .defaultClient, name: "sweepdeck")
+        if !autofillScript.isEmpty {
+            ucc.addUserScript(WKUserScript(
+                source: autofillScript,
+                injectionTime: .atDocumentEnd,
+                forMainFrameOnly: false,
+                in: .defaultClient
+            ))
+        }
+        cfg.userContentController = ucc
+        let wv = WKWebView(frame: .zero, configuration: cfg)
+        wv.allowsBackForwardNavigationGestures = true
+        wv.navigationDelegate = coordinator
+        warmIgWebView = wv
+        return wv
+    }
+
+    func releaseIgWebView(_ webView: WKWebView) {
+        if warmIgWebView === webView {
+            webView.navigationDelegate = nil
+            igScriptProxy.active = nil
         }
     }
 
@@ -429,14 +486,13 @@ struct DeckWebView: UIViewRepresentable {
                 let id = (sweep["id"] as? Int) ?? Int((sweep["id"] as? Double) ?? 0)
                 let platform = (sweep["platform"] as? String) ?? "generic"
                 let title = (sweep["title"] as? String) ?? targetURL.host ?? "Sweepstakes"
-                let host = cleanHostName(targetURL.host ?? "")
-                let isIg = platform == "instagram" || host == "instagram.com" || host.hasSuffix(".instagram.com")
+                let isIg = isInstagramTarget(platform: platform, url: targetURL)
                 let igComment = ((body["profile"] as? [String: Any])?["igComment"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 DispatchQueue.main.async {
+                    if isIg && !igComment.isEmpty {
+                        UIPasteboard.general.string = igComment
+                    }
                     if isIg && self.model.openIgInNativeApp {
-                        if !igComment.isEmpty {
-                            UIPasteboard.general.string = igComment
-                        }
                         UIApplication.shared.open(targetURL, options: [.universalLinksOnly: true]) { opened in
                             if !opened {
                                 DispatchQueue.main.async {
@@ -524,6 +580,17 @@ struct SponsorWebView: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(sweep: sweep, model: model, currentURL: $currentURL, loadProgress: $loadProgress) }
 
     func makeUIView(context: Context) -> WKWebView {
+        if isInstagramTarget(platform: sweep.platform, url: sweep.url) {
+            let webView = model.acquireIgWebView(coordinator: context.coordinator)
+            context.coordinator.attach(webView)
+            if webView.url != sweep.url {
+                webView.load(URLRequest(url: sweep.url))
+            } else {
+                context.coordinator.fillAllVerifiedFrames(forceCurrentHost: true)
+            }
+            return webView
+        }
+
         let cfg = WKWebViewConfiguration()
         cfg.processPool = model.sharedProcessPool
         cfg.allowsInlineMediaPlayback = true
@@ -551,6 +618,10 @@ struct SponsorWebView: UIViewRepresentable {
         context.coordinator.attach(webView)
         webView.load(URLRequest(url: sweep.url))
         return webView
+    }
+
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        coordinator.model.releaseIgWebView(webView)
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
