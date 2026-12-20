@@ -50,7 +50,7 @@ export function decodeEntities(s) {
 export function stripHtml(html) {
   return decodeEntities(
     String(html || '')
-      .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<(script|style|noscript|nav|header|footer|aside)\b[\s\S]*?<\/\1>/gi, ' ')
       .replace(/<br\s*\/?>|<\/(p|div|li|h\d|tr)>/gi, '\n')
       .replace(/<[^>]+>/g, ' '),
   ).replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim();

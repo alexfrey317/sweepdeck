@@ -54,16 +54,15 @@
 
       <div class="pending-bar hidden" id="pendingBar">
         <span id="pendingLabel">Opened in browser — finish Submit, then confirm:</span>
-        <button class="btn primary" id="btnConfirmEntered">Mark Entered (Space)</button>
+        <button class="btn primary" id="btnConfirmEntered">Mark Entered</button>
       </div>
 
       <div class="controls">
-        <button class="action-btn skip" id="btnSkip" title="Skip (Left Arrow)">✕<span>Skip</span></button>
-        <button class="action-btn undo" id="btnUndo" title="Undo (Z)" disabled>↺<span>Undo</span></button>
-        <button class="action-btn save" id="btnSave" title="Save (Up Arrow)">★<span>Save</span></button>
-        <button class="action-btn enter" id="btnEnter" title="Open & Prefill (Right Arrow / Enter)">⚡<span>Open &amp; Fill</span></button>
+        <button class="action-btn skip" id="btnSkip" title="Skip">✕<span>Skip</span></button>
+        <button class="action-btn undo" id="btnUndo" title="Undo" disabled>↺<span>Undo</span></button>
+        <button class="action-btn save" id="btnSave" title="Save">★<span>Save</span></button>
+        <button class="action-btn enter" id="btnEnter" title="Open & Prefill">⚡<span>Open &amp; Fill</span></button>
       </div>
-      <p class="keys-hint">Keys: ← Skip · → Open &amp; Autofill · Space Mark Entered · ↑ Save · Z Undo</p>
     </main>
   </div>
 
@@ -73,7 +72,7 @@
         <h2>Autofill Profile (On-Device Only)</h2>
         <button type="button" class="close-btn" data-close>✕</button>
       </div>
-      <p class="muted">Stored strictly on this device (never uploaded to the cloud DB). Used locally by the Chrome extension or iOS LiveContainer app to prefill forms deterministically. You still click Submit.</p>
+      <p class="muted">Stored strictly in iOS Keychain on this device (never uploaded to the cloud DB). Used locally to prefill forms deterministically. You still click Submit.</p>
       <div class="grid2">
         <label>First Name<input name="firstName" autocomplete="given-name"></label>
         <label>Last Name<input name="lastName" autocomplete="family-name"></label>

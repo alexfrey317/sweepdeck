@@ -60,7 +60,7 @@ function syncBridgeConfig() {
 function updateBridgeBadge() {
   const badge = $('extBadge');
   if (state.nativeReady) {
-    badge.textContent = 'iOS Native Autofill active (Keychain PII)';
+    badge.textContent = 'iOS Autofill active';
     badge.classList.add('ok');
   }
 }
@@ -99,13 +99,23 @@ function esc(s) {
 
 function summarizePrize(item) {
   const text = `${item.title || ''}\n${item.prize_summary || ''}`;
-  const m = text.match(/(?:grand prize|prize(?:\s+package)?|chance to win|enter to win|could win|win)\s*[:–-]?\s*([^.!?\n;|]{5,90})/i);
-  let phrase = m ? m[1] : (item.title || '');
+  // 1. Prefer an explicit "$amount + prize noun" (e.g. "$1,500 Amazon Gift Card", "$5,000 Cash").
+  const dollarPrize = text.match(/\$\s?[\d,]+(?:\.\d{2})?k?\s+(?:[a-z0-9+&'-]+\s+){0,5}(?:e-?gift card|gift card|cash|trip|vacation|getaway|cruise|shopping spree|credit|check|bundle|package|prize|award|voucher|giveaway|sweepstakes)/i);
+  let phrase = dollarPrize ? dollarPrize[0] : '';
+  if (!phrase) {
+    const m = text.match(/(?:grand prize|prize(?:\s+package)?|chance to win|enter to win|could win|win)\s*[:–-]?\s*([^.!?\n;|]{5,90})/i);
+    phrase = m ? m[1] : (item.title || '');
+  }
+  // Drop sponsor prefix before a leading "$amount" if one survived.
+  const dollarIdx = phrase.search(/\$\s?[\d,]/);
+  if (dollarIdx > 0 && dollarIdx < 45) phrase = phrase.slice(dollarIdx);
+
   phrase = phrase
     .replace(/\b(?:sweepstakes|giveaway|contest|instant win game|promotion)\b.*$/i, '')
     .replace(/\s+(?:from|with|by|at|via|courtesy of)\s+[^,]{2,40}$/i, '')
     .replace(/\s+/g, ' ')
     .replace(/^[\s:–-]+|[\s,:–-]+$/g, '');
+
   const arv = fmtArv(item.arv_usd);
   if (phrase.length < 4) {
     const cat = (item.categories || []).filter(c => c !== 'other')[0] || 'Prize';
@@ -305,7 +315,7 @@ async function loadQueue() {
 
 async function refreshStats() {
   const s = await api('/api/stats');
-  $('todayStat').textContent = `${s.enteredToday} entered today`;
+  $('todayStat').textContent = `${s.enteredToday} today`;
   for (const key of ['easy', 'hard', 'difficult', 'daily', 'saved']) {
     const el = document.querySelector(`[data-cnt="${key}"]`);
     if (el) el.textContent = s[key] ?? 0;

@@ -64,6 +64,7 @@ html, body {
   background: rgba(56, 189, 248, 0.14);
   color: var(--sky);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .modes {
