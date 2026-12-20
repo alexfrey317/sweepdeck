@@ -78,6 +78,7 @@ final class AppModel: ObservableObject {
     @Published var apiToken: String
     @Published var showSettings: Bool
     @Published var realm: String = UserDefaults.standard.string(forKey: "sweepdeck_realm") ?? "web"
+    @Published var openIgInNativeApp: Bool = UserDefaults.standard.object(forKey: "sweepdeck_ig_native_app") as? Bool ?? true
     @Published var activeSweep: SweepTarget?
     @Published var autofillScript: String = ""
     @Published var recipes: [String: Any] = [:]
@@ -174,6 +175,11 @@ final class AppModel: ObservableObject {
         sendToDeck(["type": "setRealm", "realm": clean])
     }
 
+    func setOpenIgInNativeApp(_ enabled: Bool) {
+        openIgInNativeApp = enabled
+        UserDefaults.standard.set(enabled, forKey: "sweepdeck_ig_native_app")
+    }
+
     func markEntered(sweepId: Int) {
         DispatchQueue.main.async { [weak self] in
             self?.activeSweep = nil
@@ -267,6 +273,13 @@ struct SettingsView: View {
                 SecureField("API Passphrase / Token", text: $tokenInput)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+            }
+
+            Section(header: Text("Instagram"), footer: Text("Copies your random comment + tags and opens the post directly in the native Instagram app (zero web lag). Turn off to use the in-app browser.")) {
+                Toggle("Open in Instagram App", isOn: Binding(
+                    get: { model.openIgInNativeApp },
+                    set: { model.setOpenIgInNativeApp($0) }
+                ))
             }
 
             Section {
@@ -416,8 +429,24 @@ struct DeckWebView: UIViewRepresentable {
                 let id = (sweep["id"] as? Int) ?? Int((sweep["id"] as? Double) ?? 0)
                 let platform = (sweep["platform"] as? String) ?? "generic"
                 let title = (sweep["title"] as? String) ?? targetURL.host ?? "Sweepstakes"
+                let host = cleanHostName(targetURL.host ?? "")
+                let isIg = platform == "instagram" || host == "instagram.com" || host.hasSuffix(".instagram.com")
+                let igComment = ((body["profile"] as? [String: Any])?["igComment"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 DispatchQueue.main.async {
-                    self.model.activeSweep = SweepTarget(id: id, url: targetURL, platform: platform, title: title)
+                    if isIg && self.model.openIgInNativeApp {
+                        if !igComment.isEmpty {
+                            UIPasteboard.general.string = igComment
+                        }
+                        UIApplication.shared.open(targetURL, options: [.universalLinksOnly: true]) { opened in
+                            if !opened {
+                                DispatchQueue.main.async {
+                                    self.model.activeSweep = SweepTarget(id: id, url: targetURL, platform: platform, title: title)
+                                }
+                            }
+                        }
+                    } else {
+                        self.model.activeSweep = SweepTarget(id: id, url: targetURL, platform: platform, title: title)
+                    }
                 }
             }
         }
