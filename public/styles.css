@@ -96,13 +96,51 @@ body.ig-mode .pill.warn {
   border: 1px solid rgba(244, 114, 182, 0.35);
   color: #fbcfe8;
 }
+.ig-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 8px 0 6px;
+  flex-wrap: wrap;
+}
+.ig-tag-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ig-ctl-label {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+  margin-right: 2px;
+}
+.ig-pill {
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ig-pill.active {
+  background: rgba(236, 72, 153, 0.32);
+  border-color: rgba(244, 114, 182, 0.65);
+  color: #fff;
+}
+.ig-comment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
 .ig-comment-box {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 8px 0 0;
-  padding: 7px 10px;
+  padding: 6px 9px;
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.24);
   border: 1px solid var(--border);

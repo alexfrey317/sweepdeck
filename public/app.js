@@ -1,11 +1,13 @@
 // SweepDeck PWA controller: swipe physics, keyboard shortcuts, on-device PII,
 // token auth, Chrome extension handoff, and native iOS WKWebView bridge.
 
+import { DEFAULT_IG_COMMENTS, parseIgChecklist, generateIgComments } from '/ig-comments.js';
+
 const DEFAULT_PROFILE = {
   firstName: '', lastName: '', email: '', phone: '',
   address1: '', address2: '', city: '', state: 'WI', zip: '',
   dobMonth: '', dobDay: '', dobYear: '',
-  igHandle: '', igFriends: '', commentTemplate: 'Would love to win this! Entering for a chance!',
+  igHandle: '', igFriends: '', commentTemplate: DEFAULT_IG_COMMENTS.join('\n'),
 };
 
 const PROFILE_KEY = 'sweepdeck_profile_v1';
@@ -13,13 +15,6 @@ const TOKEN_KEY = 'sweepdeck_api_token_v1';
 const REALM_KEY = 'sweepdeck_realm_v1';
 const IG_PACE_KEY = 'sweepdeck_ig_pace_v1';
 const IG_HOURLY_LIMIT = 15;
-const IG_OPENERS = [
-  'Would love to win this!',
-  'Entering for a chance to win!',
-  'Count me in for this giveaway!',
-  'Fingers crossed for this one!',
-  'Such an awesome giveaway!',
-];
 
 const savedRealm = localStorage.getItem(REALM_KEY) === 'instagram' ? 'instagram' : 'web';
 
@@ -30,6 +25,7 @@ const state = {
   category: 'all',
   items: [],
   history: [],
+  igDrafts: new Map(),
   pendingSweep: null,
   nativeReady: Boolean(window.__SWEEPDECK_NATIVE__),
   profile: loadLocalProfile(),
@@ -159,45 +155,20 @@ function recordIgEntry() {
   } catch {}
 }
 
-function parseIgChecklist(item) {
-  const text = `${item.title || ''}\n${item.prize_summary || ''}\n${item.instructions || ''}`;
-  const steps = [];
-  const handles = [...new Set((text.match(/@[a-z0-9._]{2,30}/gi) || []).map(h => h.toLowerCase()))]
-    .filter(h => h !== '@sweepsplease')
-    .slice(0, 3);
-  if (handles.length) steps.push(`Follow ${handles.join(' ')}`);
-  else if (/\bfollow\b/i.test(text)) steps.push('Follow host');
-
-  if (/\blike\b/i.test(text) || !steps.length) steps.push('Like post');
-
-  const tagMatch = text.match(/tag\s+(\d+|a|one|two|three)\s+friend/i);
-  const tagWords = { a: 1, one: 1, two: 2, three: 3 };
-  const tagCount = tagMatch
-    ? Math.min(3, Number(tagMatch[1]) || tagWords[tagMatch[1].toLowerCase()] || 1)
-    : (/\b(tag|comment)\b/i.test(text) ? 1 : 0);
-  if (tagCount > 0) steps.push(`Tag ${tagCount} friend${tagCount > 1 ? 's' : ''}`);
-  if (/\bstory|stories\b/i.test(text)) steps.push('Bonus: Story');
-  if (/\blink in (?:our |their )?bio\b/i.test(text)) steps.push('Link in bio');
-  return { steps, tagCount };
-}
-
-function buildIgComment(item, tagCount) {
-  const custom = (state.profile.commentTemplate || '').trim();
-  const base = custom && custom !== DEFAULT_PROFILE.commentTemplate
-    ? custom
-    : IG_OPENERS[Number(item.id || 0) % IG_OPENERS.length];
-  const friends = String(state.profile.igFriends || '')
-    .split(/[\s,;]+/)
-    .map(s => s.trim())
-    .filter(Boolean)
-    .map(s => (s.startsWith('@') ? s : `@${s}`));
-  if (!friends.length || tagCount <= 0) return base;
-  const start = Number(item.id || 0) % friends.length;
-  const picked = [];
-  for (let i = 0; i < Math.min(tagCount, friends.length); i++) {
-    picked.push(friends[(start + i) % friends.length]);
-  }
-  return `${base} ${picked.join(' ')}`;
+function getIgDraft(item, igInfo, overrides = null) {
+  const existing = state.igDrafts.get(item.id);
+  if (existing && !overrides) return existing;
+  const tagCount = overrides?.tagCount ?? existing?.tagCount ?? igInfo.tagCount;
+  const separate = overrides?.separate ?? existing?.separate ?? igInfo.separateComments;
+  const comments = generateIgComments({
+    friendsRaw: state.profile.igFriends,
+    commentsRaw: state.profile.commentTemplate,
+    tagCount,
+    separate,
+  });
+  const draft = { tagCount, separate, comments };
+  state.igDrafts.set(item.id, draft);
+  return draft;
 }
 
 function applyRealmUI() {
@@ -236,7 +207,24 @@ function renderDeck() {
 
     const isIg = item.platform === 'instagram' || state.realm === 'instagram';
     const igInfo = isIg ? parseIgChecklist(item) : null;
-    const igComment = isIg ? buildIgComment(item, igInfo.tagCount) : '';
+    const igDraft = isIg ? getIgDraft(item, igInfo) : null;
+    const igHtml = isIg ? `
+      <div class="ig-controls">
+        <div class="ig-tag-pills">
+          <span class="ig-ctl-label">Tags</span>
+          ${[0, 1, 2, 3].map(n => `<button type="button" class="ig-pill${igDraft.tagCount === n ? ' active' : ''}" data-ig-tags="${n}">${n}</button>`).join('')}
+        </div>
+        <button type="button" class="ig-pill mode-pill${igDraft.separate ? ' active' : ''}" data-ig-separate>${igDraft.separate ? 'Separate' : '1 comment'}</button>
+        <button type="button" class="ig-pill" data-ig-shuffle title="Pick new random friends &amp; comments">🎲</button>
+      </div>
+      <div class="ig-comment-list">
+        ${igDraft.comments.map((c, i) => `
+          <div class="ig-comment-box">
+            <span class="ig-comment-text" title="${esc(c)}">${igDraft.comments.length > 1 ? `<strong>${i + 1}.</strong> ` : ''}${esc(c)}</span>
+            <button type="button" class="copy-btn" data-copy-idx="${i}">Copy</button>
+          </div>
+        `).join('')}
+      </div>` : '';
 
     card.innerHTML = `
       <div class="stamp enter">${isIg ? 'OPEN IG' : 'OPEN &amp; FILL'}</div>
@@ -253,7 +241,7 @@ function renderDeck() {
         <div class="prize-line" title="${esc(summarizePrize(item))}"><span class="prize-tag">WIN</span><span class="prize-text">${esc(summarizePrize(item))}</span></div>
         ${isIg ? `<div class="ig-checklist">${igInfo.steps.map(s => `<span class="ig-step">✓ ${esc(s)}</span>`).join('')}</div>` : ''}
         <p class="card-summary">${esc(item.prize_summary || item.instructions || 'Swipe right to open & prefill.')}</p>
-        ${isIg ? `<div class="ig-comment-box"><span class="ig-comment-text" title="${esc(igComment)}">${esc(igComment)}</span><button type="button" class="copy-btn" data-copy>Copy</button></div>` : ''}
+        ${igHtml}
       </div>
       <div>
         <div class="card-meta">
@@ -265,21 +253,45 @@ function renderDeck() {
         <div class="card-links">
           <a href="${esc(item.url)}" target="_blank" rel="noopener">Direct Link ↗</a>
           ${item.rules_url ? `<a href="${esc(item.rules_url)}" target="_blank" rel="noopener">Official Rules ↗</a>` : ''}
-          ${!isIg && item.difficulty === 'hard' ? `<button type="button" class="copy-btn" data-copy>Copy Comment Snippet</button>` : ''}
+          ${!isIg && item.difficulty === 'hard' ? `<button type="button" class="copy-btn" data-copy-idx="0">Copy Comment Snippet</button>` : ''}
         </div>
       </div>
     `;
 
     if (isTop) {
       attachDrag(card, item);
-      card.querySelector('[data-copy]')?.addEventListener('click', async e => {
-        e.stopPropagation();
-        const snippet = isIg ? igComment : (state.profile.commentTemplate || 'Entering for a chance to win!');
-        await navigator.clipboard.writeText(snippet).catch(() => {});
-        const orig = e.target.textContent;
-        e.target.textContent = 'Copied!';
-        setTimeout(() => { e.target.textContent = orig; }, 1200);
-      });
+      for (const btn of card.querySelectorAll('[data-copy-idx]')) {
+        btn.addEventListener('click', async e => {
+          e.stopPropagation();
+          const idx = Number(btn.dataset.copyIdx) || 0;
+          const snippet = isIg
+            ? (igDraft.comments[idx] || igDraft.comments[0] || '')
+            : (state.profile.commentTemplate.split(/\r?\n/).find(s => s.trim()) || DEFAULT_IG_COMMENTS[0]);
+          await navigator.clipboard.writeText(snippet).catch(() => {});
+          const orig = btn.textContent;
+          btn.textContent = 'Copied!';
+          setTimeout(() => { btn.textContent = orig; }, 1200);
+        });
+      }
+      if (isIg) {
+        for (const btn of card.querySelectorAll('[data-ig-tags]')) {
+          btn.addEventListener('click', e => {
+            e.stopPropagation();
+            getIgDraft(item, igInfo, { tagCount: Number(btn.dataset.igTags) });
+            renderDeck();
+          });
+        }
+        card.querySelector('[data-ig-separate]')?.addEventListener('click', e => {
+          e.stopPropagation();
+          getIgDraft(item, igInfo, { separate: !igDraft.separate });
+          renderDeck();
+        });
+        card.querySelector('[data-ig-shuffle]')?.addEventListener('click', e => {
+          e.stopPropagation();
+          getIgDraft(item, igInfo, { tagCount: igDraft.tagCount, separate: igDraft.separate });
+          renderDeck();
+        });
+      }
     }
     deck.appendChild(card);
   }
@@ -360,11 +372,13 @@ function openAndPrefill(item) {
     return;
   }
   const isIg = item.platform === 'instagram' || state.realm === 'instagram';
-  const igComment = isIg ? buildIgComment(item, parseIgChecklist(item).tagCount) : '';
+  const igDraft = isIg ? getIgDraft(item, parseIgChecklist(item)) : null;
+  const igComments = igDraft?.comments || [];
+  const igComment = igComments[0] || '';
   if (isIg && igComment) navigator.clipboard?.writeText(igComment).catch(() => {});
   setPending(item);
   const sweep = { id: item.id, url: item.url, platform: item.platform, title: item.title };
-  const profilePayload = isIg ? { ...state.profile, igComment } : state.profile;
+  const profilePayload = isIg ? { ...state.profile, igComment, igComments } : state.profile;
   if (state.nativeReady && window.webkit?.messageHandlers?.sweepdeck?.postMessage) {
     window.webkit.messageHandlers.sweepdeck.postMessage({ type: 'open', sweep, profile: profilePayload });
   } else {
@@ -629,6 +643,8 @@ $('profileForm').addEventListener('submit', e => {
   e.preventDefault();
   const data = Object.fromEntries(new FormData(e.target).entries());
   saveLocalProfile(data);
+  state.igDrafts.clear();
+  renderDeck();
   $('profileDialog').close();
 });
 

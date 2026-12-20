@@ -1,5 +1,5 @@
-const CACHE = 'sweepdeck-v1';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/manifest.webmanifest', '/icon.svg'];
+const CACHE = 'sweepdeck-v2';
+const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/ig-comments.js', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));

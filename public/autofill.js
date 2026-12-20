@@ -459,10 +459,26 @@
       setTimeout(() => autoAcceptCookies(document), 900);
     }
     if (payload.sweep?.platform === 'instagram' || host === 'instagram.com' || host.endsWith('.instagram.com')) {
-      const comment = String(payload.profile?.igComment || payload.profile?.commentTemplate || '').trim();
-      const count = fillInstagramComment(document, comment);
-      if (!count && comment && typeof setTimeout === 'function') {
-        setTimeout(() => fillInstagramComment(document, comment), 900);
+      const list = Array.isArray(payload.profile?.igComments)
+        ? payload.profile.igComments.map(c => String(c || '').trim()).filter(Boolean)
+        : [];
+      const fallback = String(payload.profile?.igComment || payload.profile?.commentTemplate || '').trim();
+      const comments = list.length ? list : (fallback ? [fallback] : []);
+      const sweepKey = String(payload.sweep?.id ?? '');
+      if (document.__sweepdeckIgSweep !== sweepKey) {
+        document.__sweepdeckIgSweep = sweepKey;
+        document.__sweepdeckIgIdx = 0;
+      }
+      const tryFill = () => {
+        if (!comments.length) return 0;
+        const idx = (document.__sweepdeckIgIdx || 0) % comments.length;
+        const filled = fillInstagramComment(document, comments[idx]);
+        if (filled) document.__sweepdeckIgIdx = idx + 1;
+        return filled;
+      };
+      const count = tryFill();
+      if (!count && comments.length && typeof setTimeout === 'function') {
+        setTimeout(tryFill, 900);
       }
       return { ok: true, count, filled: count ? ['igComment'] : [] };
     }

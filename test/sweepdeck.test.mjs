@@ -23,6 +23,7 @@ import {
 } from '../src/sources.mjs';
 import { createApiHandler } from '../src/api.mjs';
 import { pushToRemote } from '../src/sync-cli.mjs';
+import { parseIgFriends, parseIgComments, parseIgChecklist, generateIgComments } from '../public/ig-comments.js';
 import { handleWorkerRequest } from '../worker/index.mjs';
 
 const NOW = Date.UTC(2026, 11, 19, 18, 0, 0);
@@ -547,12 +548,64 @@ describe('Deterministic autofill engine', () => {
     runInNewContext(code, igSandbox);
     const igRes = igSandbox.__sweepdeckAutofill.runFill({
       allowedHost: 'instagram.com',
-      profile: { commentTemplate: 'Would love to win! @sam @alex' },
+      profile: {
+        igComment: 'First! @sam',
+        igComments: ['First! @sam', 'Second! @alex'],
+      },
       sweep: { id: 99, platform: 'instagram' },
     });
     assert.equal(igRes.count, 1);
-    assert.equal(igBox.value, 'Would love to win! @sam @alex');
+    assert.equal(igBox.value, 'First! @sam');
     assert.equal(igPostClicked, false);
+
+    // Simulating user tapping Post (clears textarea) then tapping Re-fill advances to comment #2.
+    igBox.value = '';
+    const igRes2 = igSandbox.__sweepdeckAutofill.runFill({
+      allowedHost: 'instagram.com',
+      profile: {
+        igComment: 'First! @sam',
+        igComments: ['First! @sam', 'Second! @alex'],
+      },
+      sweep: { id: 99, platform: 'instagram' },
+    });
+    assert.equal(igRes2.count, 1);
+    assert.equal(igBox.value, 'Second! @alex');
+  });
+
+  it('picks random unique friends and comments for combined and separate IG modes', () => {
+    assert.deepEqual(parseIgFriends('@Sam, alex\nSAM; @jamie'), ['@Sam', '@alex', '@jamie']);
+    assert.deepEqual(parseIgComments('  Hi!\n\nGood luck!  '), ['Hi!', 'Good luck!']);
+    assert.equal(parseIgChecklist({ instructions: 'Tag 3 friends in separate comments!' }).separateComments, true);
+    assert.equal(parseIgChecklist({ instructions: 'Tag 2 friends below' }).separateComments, false);
+
+    // Deterministic RNG sequence for reproducible test.
+    let seed = 0.1;
+    const rng = () => { seed = (seed + 0.37) % 1; return seed; };
+
+    const combined = generateIgComments({
+      friendsRaw: '@a, @b, @c, @d, @e',
+      commentsRaw: 'Comment 1\nComment 2\nComment 3',
+      tagCount: 3,
+      separate: false,
+      rng,
+    });
+    assert.equal(combined.length, 1);
+    const combinedTags = combined[0].match(/@[a-e]/g) || [];
+    assert.equal(combinedTags.length, 3);
+    assert.equal(new Set(combinedTags).size, 3);
+
+    const separate = generateIgComments({
+      friendsRaw: '@a, @b, @c, @d, @e',
+      commentsRaw: 'Comment 1\nComment 2\nComment 3',
+      tagCount: 3,
+      separate: true,
+      rng,
+    });
+    assert.equal(separate.length, 3);
+    const sepTags = separate.map(c => (c.match(/@[a-e]/g) || [])[0]);
+    assert.equal(new Set(sepTags).size, 3);
+    const sepBodies = separate.map(c => c.replace(/\s+@[a-e]$/, ''));
+    assert.equal(new Set(sepBodies).size, 3);
   });
 });
 
