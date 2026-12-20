@@ -280,6 +280,32 @@ html, body {
 }
 .hidden { display: none !important; }
 
+.quick-skip-row {
+  display: flex;
+  gap: 6px;
+}
+.quick-pill {
+  flex: 1;
+  background: var(--panel);
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 80ms ease, opacity 80ms ease;
+}
+.quick-pill.broken {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+.quick-pill:active:not(:disabled) {
+  transform: scale(0.95);
+  opacity: 0.78;
+}
+
 .controls {
   display: grid;
   grid-template-columns: 1fr 0.8fr 0.9fr 1.3fr;

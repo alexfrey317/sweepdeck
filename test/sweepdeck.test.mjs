@@ -474,6 +474,37 @@ describe('Deterministic autofill engine', () => {
     assert.equal(nativeMsgs.length, 2);
     assert.equal(nativeMsgs[1].type, 'SWEEPDECK_SUBMITTED');
     assert.equal(nativeMsgs[1].sweep.id, 42);
+
+    // Cookie consent auto-accept: clicks banner button, never clicks inside a <form>.
+    let formBtnClicked = false;
+    let bannerBtnClicked = false;
+    const formAccept = {
+      textContent: 'Accept All Cookies',
+      disabled: false,
+      getBoundingClientRect: () => ({ width: 100, height: 32 }),
+      closest: sel => (sel === 'form' ? {} : null),
+      parentElement: { id: 'cookie-banner', className: '', getAttribute: () => '' },
+      click() { formBtnClicked = true; },
+    };
+    const bannerAccept = {
+      textContent: 'Accept All Cookies',
+      disabled: false,
+      getBoundingClientRect: () => ({ width: 100, height: 32 }),
+      closest: () => null,
+      parentElement: { id: 'cookie-consent-banner', className: '', getAttribute: () => '' },
+      click() { bannerBtnClicked = true; },
+    };
+    const cookieDoc = {
+      querySelector: () => null,
+      querySelectorAll: () => [formAccept, bannerAccept],
+    };
+    assert.equal(sandbox.__sweepdeckAutofill.autoAcceptCookies(cookieDoc), true);
+    assert.equal(formBtnClicked, false);
+    assert.equal(bannerBtnClicked, true);
+    // Idempotent: second call does not click again.
+    bannerBtnClicked = false;
+    assert.equal(sandbox.__sweepdeckAutofill.autoAcceptCookies(cookieDoc), false);
+    assert.equal(bannerBtnClicked, false);
   });
 });
 

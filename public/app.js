@@ -303,12 +303,10 @@ async function actOnTop(action, explicitId = null, extra = {}) {
   }
 }
 
-function openSkipSheet() {
+function openMoveSheet() {
   const top = state.items[0];
   if (!top) return;
-  const picker = $('groupPicker');
-  picker.classList.add('hidden');
-  picker.querySelectorAll('[data-reclassify]').forEach(btn => {
+  $('groupPicker').querySelectorAll('[data-reclassify]').forEach(btn => {
     btn.classList.toggle('hidden', btn.dataset.reclassify === state.mode);
   });
   $('skipDialog').showModal();
@@ -440,8 +438,15 @@ $('catPills').addEventListener('click', e => {
   loadQueue();
 });
 
-$('btnSkip').addEventListener('click', openSkipSheet);
-$('btnWrongGroup').addEventListener('click', () => $('groupPicker').classList.toggle('hidden'));
+$('btnSkip').addEventListener('click', () => actOnTop('skip', null, { reason: 'not_interested' }));
+$('quickSkipRow').addEventListener('click', e => {
+  const reasonBtn = e.target.closest('[data-skip-reason]');
+  if (reasonBtn) {
+    actOnTop('skip', null, { reason: reasonBtn.dataset.skipReason });
+    return;
+  }
+  if (e.target.closest('#btnMoveGroup')) openMoveSheet();
+});
 $('skipDialog').addEventListener('click', e => {
   const reasonBtn = e.target.closest('[data-skip-reason]');
   if (reasonBtn) {

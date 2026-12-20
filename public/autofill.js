@@ -359,6 +359,60 @@
     (doc.head || doc.documentElement).appendChild?.(style);
   }
 
+  const COOKIE_ACCEPT_SELECTORS = [
+    '#onetrust-accept-btn-handler',
+    '#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll',
+    '#CybotCookiebotDialogBodyButtonAccept',
+    '#truste-consent-button',
+    '#didomi-notice-agree-button',
+    'button[data-testid="uc-accept-all-button"]',
+    '.qc-cmp2-summary-buttons button[mode="primary"]',
+    '.osano-cm-accept-all',
+    '.cmplz-accept',
+    '.cky-btn-accept',
+    '.cm-btn-accept-all',
+    'button[data-tid="banner-accept"]',
+    '#cn-accept-cookie',
+    '#shopify-pc__banner__btn-accept',
+    '[data-cookiebanner="accept_button"]',
+    'button[aria-label="Accept all cookies" i]',
+    'button[aria-label="Accept cookies" i]',
+  ];
+
+  const COOKIE_CONTAINER_RE = /cookie|consent|gdpr|ccpa|onetrust|cookiebot|didomi|osano|privacy[-_ ]?(banner|modal|dialog|notice)/i;
+  const COOKIE_ACCEPT_TEXT_RE = /^(accept( all)?( cookies)?|allow all( cookies)?|i accept|agree( & close| and close)?|got it|ok(ay)?)$/i;
+
+  function autoAcceptCookies(doc) {
+    if (!doc || doc.__sweepdeckCookieAccepted) return false;
+    for (const sel of COOKIE_ACCEPT_SELECTORS) {
+      let btn = null;
+      try { btn = doc.querySelector?.(sel); } catch {}
+      if (btn && !btn.disabled && isDomVisible(btn) && !btn.closest?.('form')) {
+        doc.__sweepdeckCookieAccepted = true;
+        btn.click?.();
+        return true;
+      }
+    }
+    const candidates = Array.from(doc.querySelectorAll?.('button, a[role="button"], input[type="button"]') || []);
+    for (const btn of candidates) {
+      if (btn.disabled || !isDomVisible(btn) || btn.closest?.('form')) continue;
+      const txt = (btn.textContent || btn.value || '').trim();
+      if (!txt || txt.length > 32 || !COOKIE_ACCEPT_TEXT_RE.test(txt)) continue;
+      let cur = btn.parentElement;
+      let inBanner = false;
+      for (let i = 0; i < 6 && cur; i++, cur = cur.parentElement) {
+        const meta = `${cur.id || ''} ${cur.className || ''} ${cur.getAttribute?.('aria-label') || ''}`;
+        if (COOKIE_CONTAINER_RE.test(meta)) { inBanner = true; break; }
+      }
+      if (inBanner) {
+        doc.__sweepdeckCookieAccepted = true;
+        btn.click?.();
+        return true;
+      }
+    }
+    return false;
+  }
+
   function wireSubmit(doc, { sweep, submitBtn, targetForm }) {
     if (submitBtn) {
       if (submitBtn.style) {
@@ -393,6 +447,9 @@
       || widgets.some(w => host === w || host.endsWith(`.${w}`));
     if (!frameAllowed) return { ok: true, count: 0, filled: [] };
     injectAdBlockerCss(document);
+    if (!autoAcceptCookies(document) && typeof setTimeout === 'function') {
+      setTimeout(() => autoAcceptCookies(document), 900);
+    }
     const res = fillDocument(document, {
       profile: payload.profile || {},
       platform: payload.sweep?.platform || 'generic',
@@ -402,7 +459,7 @@
     return { ok: true, count: res.count, filled: res.filled };
   }
 
-  globalThis.__sweepdeckAutofill = { fillDocument, buildProfileValues, runFill, STATE_NAMES, DEFAULT_WIDGET_HOSTS };
+  globalThis.__sweepdeckAutofill = { fillDocument, buildProfileValues, runFill, autoAcceptCookies, STATE_NAMES, DEFAULT_WIDGET_HOSTS };
 
   if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage && !globalThis.__sweepdeckListenerAdded) {
     globalThis.__sweepdeckListenerAdded = true;

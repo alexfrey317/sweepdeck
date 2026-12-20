@@ -60,8 +60,14 @@
         </div>
       </div>
 
+      <div class="quick-skip-row" id="quickSkipRow">
+        <button type="button" class="quick-pill" data-skip-reason="wrong_group">⇄ Wrong group</button>
+        <button type="button" class="quick-pill broken" data-skip-reason="broken">⚠ Doesn't work</button>
+        <button type="button" class="quick-pill" id="btnMoveGroup">Move ▾</button>
+      </div>
+
       <div class="controls">
-        <button class="action-btn skip" id="btnSkip" title="Skip">✕<span>Skip</span></button>
+        <button class="action-btn skip" id="btnSkip" title="Not interested">✕<span>Skip</span></button>
         <button class="action-btn undo" id="btnUndo" title="Undo" disabled>↺<span>Undo</span></button>
         <button class="action-btn save" id="btnSave" title="Save">★<span>Save</span></button>
         <button class="action-btn enter" id="btnEnter" title="Open & Prefill">⚡<span>Open &amp; Fill</span></button>
@@ -140,29 +146,15 @@
 
   <dialog class="drawer skip-sheet" id="skipDialog">
     <div class="drawer-head">
-      <h2>Skip Sweepstakes</h2>
+      <h2>Move to Group</h2>
       <button type="button" class="close-btn" data-close>✕</button>
     </div>
-    <div class="skip-options">
-      <button type="button" class="skip-opt" data-skip-reason="not_interested">
-        <strong>✕ Not interested</strong>
-        <span>Hide this prize from the queue</span>
-      </button>
-      <button type="button" class="skip-opt" id="btnWrongGroup">
-        <strong>⇄ Incorrect group</strong>
-        <span>Move to the right tab or skip</span>
-      </button>
-      <div class="group-picker hidden" id="groupPicker">
-        <button type="button" class="btn" data-reclassify="easy">Easy</button>
-        <button type="button" class="btn" data-reclassify="hard">Hard</button>
-        <button type="button" class="btn" data-reclassify="difficult">Difficult</button>
-        <button type="button" class="btn" data-reclassify="daily">Daily</button>
-        <button type="button" class="btn danger" data-skip-reason="wrong_group">Just skip</button>
-      </div>
-      <button type="button" class="skip-opt broken" data-skip-reason="broken">
-        <strong>⚠ Doesn't work</strong>
-        <span>Broken link, ended, or form error</span>
-      </button>
+    <div class="group-picker" id="groupPicker">
+      <button type="button" class="btn" data-reclassify="easy">Easy</button>
+      <button type="button" class="btn" data-reclassify="hard">Hard</button>
+      <button type="button" class="btn" data-reclassify="difficult">Difficult</button>
+      <button type="button" class="btn" data-reclassify="daily">Daily</button>
+      <button type="button" class="btn danger" data-skip-reason="wrong_group">Just skip</button>
     </div>
   </dialog>
 
