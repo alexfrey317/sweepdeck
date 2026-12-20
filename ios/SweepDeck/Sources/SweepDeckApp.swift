@@ -203,6 +203,16 @@ struct RootView: View {
             .navigationTitle("SweepDeck")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if !model.showSettings && model.normalizedBaseURL != nil {
+                        Button {
+                            model.deckWebView?.reloadFromOrigin()
+                            Task { await model.refreshRemoteAssets() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         model.showSettings.toggle()
