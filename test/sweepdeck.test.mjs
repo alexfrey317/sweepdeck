@@ -347,6 +347,19 @@ describe('Deterministic autofill engine', () => {
       form: entryForm,
       parentLabel: { textContent: 'I have read and agree to the Official Rules and am 21+' },
     });
+    const mixedReqBox = mkEl('input', { id: 'mixed_req', type: 'checkbox' }, {
+      form: entryForm,
+      required: true,
+      parentLabel: { textContent: 'I agree to the Official Rules and to receive emails from Sponsor' },
+    });
+    const mixedOptBox = mkEl('input', { id: 'mixed_opt', type: 'checkbox' }, {
+      form: entryForm,
+      parentLabel: { textContent: 'I agree to the terms and subscribe to marketing emails' },
+    });
+    const siblingRulesBox = mkEl('input', { id: 'sib_rules', type: 'checkbox' }, {
+      form: entryForm,
+    });
+    siblingRulesBox.parentElement = { textContent: 'I have read the Official Rules *' };
     const marketingBox = mkEl('input', { id: 'promo_optin', type: 'checkbox' }, {
       form: entryForm,
       parentLabel: { textContent: 'Subscribe to marketing newsletter and partner offers' },
@@ -362,7 +375,7 @@ describe('Deterministic autofill engine', () => {
     const submitBtn = mkEl('button', { type: 'submit' }, { textContent: 'Enter Now', form: entryForm });
     entryForm.querySelectorAll = () => [hiddenSubmit, submitBtn];
 
-    const allControls = [firstName, fullName, honeypot, email, city, state, dob, eventDate, rulesBox, marketingBox, unknownReqBox];
+    const allControls = [firstName, fullName, honeypot, email, city, state, dob, eventDate, rulesBox, mixedReqBox, mixedOptBox, siblingRulesBox, marketingBox, unknownReqBox];
     const fakeDoc = {
       querySelector: sel => (sel === 'input[name="first_name"]' ? firstName : null),
       querySelectorAll: sel => (sel.includes('button') ? [navBtn, hiddenSubmit, submitBtn] : allControls),
@@ -392,6 +405,9 @@ describe('Deterministic autofill engine', () => {
     assert.equal(dob.value, '1995-04-09');
     assert.equal(eventDate.value, '');
     assert.equal(rulesBox.checked, true);
+    assert.equal(mixedReqBox.checked, true);
+    assert.equal(mixedOptBox.checked, false);
+    assert.equal(siblingRulesBox.checked, true);
     assert.equal(marketingBox.checked, false);
     assert.equal(unknownReqBox.checked, false);
     assert.equal(res.submitBtn, submitBtn);

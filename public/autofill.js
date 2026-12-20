@@ -140,7 +140,11 @@
       } catch {}
     }
     const parentLabel = el.closest?.('label');
-    if (parentLabel) parts.push(parentLabel.textContent);
+    if (parentLabel) {
+      parts.push(parentLabel.textContent);
+    } else if (el.parentElement?.textContent && el.parentElement.textContent.length <= 400) {
+      parts.push(el.parentElement.textContent);
+    }
     return parts.filter(Boolean).join(' ').trim();
   }
 
@@ -231,9 +235,22 @@
 
       if (type === 'checkbox') {
         const label = getFieldLabel(doc, el);
-        if (!el.checked && RULES_CHECKBOX_RE.test(label) && !MARKETING_CHECKBOX_RE.test(label)) {
+        const reqAttr = el.getAttribute?.('required');
+        const isRequired = Boolean(
+          el.required
+          || (reqAttr !== null && reqAttr !== undefined)
+          || el.getAttribute?.('aria-required') === 'true'
+          || /\(\s*required\s*\)|\*\s*$/i.test(label)
+        );
+        const isRules = RULES_CHECKBOX_RE.test(label);
+        const isMarketing = MARKETING_CHECKBOX_RE.test(label);
+        const isOptional = /\boptional\b/i.test(label);
+        if (!el.checked && isRules && !isOptional && (!isMarketing || isRequired)) {
           el.checked = true;
-          if (typeof Event !== 'undefined' && el.dispatchEvent) el.dispatchEvent(new Event('change', { bubbles: true }));
+          if (typeof Event !== 'undefined' && el.dispatchEvent) {
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+          }
           filled.push('rulesCheckbox');
           touched.add(el);
         }
