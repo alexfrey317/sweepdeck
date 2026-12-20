@@ -31,6 +31,11 @@
       </div>
     </header>
 
+    <div class="realm-switch" id="realmSwitch" role="tablist" aria-label="App mode">
+      <button type="button" class="realm active" data-realm="web">⚡ Web Sweeps</button>
+      <button type="button" class="realm ig" data-realm="instagram">📸 Instagram <span class="cnt" data-cnt="instagram">0</span></button>
+    </div>
+
     <nav class="modes" id="modeTabs" aria-label="Difficulty modes">
       <button class="mode active" data-mode="easy">Easy <span class="cnt" data-cnt="easy">0</span></button>
       <button class="mode" data-mode="hard">Hard <span class="cnt" data-cnt="hard">0</span></button>
@@ -95,6 +100,7 @@
         <label>DOB Day (01-31)<input name="dobDay" maxlength="2" placeholder="15"></label>
         <label>DOB Year (YYYY)<input name="dobYear" maxlength="4" placeholder="1995"></label>
         <label>Instagram Handle<input name="igHandle" placeholder="@handle"></label>
+        <label class="span2">IG Friends to Tag (comma-separated)<input name="igFriends" placeholder="@friend1, @friend2, @friend3"></label>
         <label class="span2">Default IG Comment Snippet<input name="commentTemplate"></label>
       </div>
       <div class="drawer-foot">

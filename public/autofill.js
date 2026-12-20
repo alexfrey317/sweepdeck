@@ -413,6 +413,14 @@
     return false;
   }
 
+  function fillInstagramComment(doc, comment) {
+    if (!doc || !comment) return 0;
+    const box = doc.querySelector?.('textarea[aria-label*="comment" i], textarea[placeholder*="comment" i]');
+    if (!box || !isVisible(box) || box.value) return 0;
+    setNativeValue(box, comment);
+    return 1;
+  }
+
   function wireSubmit(doc, { sweep, submitBtn, targetForm }) {
     if (submitBtn) {
       if (submitBtn.style) {
@@ -449,6 +457,14 @@
     injectAdBlockerCss(document);
     if (!autoAcceptCookies(document) && typeof setTimeout === 'function') {
       setTimeout(() => autoAcceptCookies(document), 900);
+    }
+    if (payload.sweep?.platform === 'instagram' || host === 'instagram.com' || host.endsWith('.instagram.com')) {
+      const comment = String(payload.profile?.commentTemplate || '').trim();
+      const count = fillInstagramComment(document, comment);
+      if (!count && comment && typeof setTimeout === 'function') {
+        setTimeout(() => fillInstagramComment(document, comment), 900);
+      }
+      return { ok: true, count, filled: count ? ['igComment'] : [] };
     }
     const res = fillDocument(document, {
       profile: payload.profile || {},

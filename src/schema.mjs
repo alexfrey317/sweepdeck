@@ -22,21 +22,23 @@ export const DEFAULT_PROFILE = {
   dobDay: '',
   dobYear: '',
   igHandle: '',
+  igFriends: '',
   commentTemplate: 'Would love to win this! Entering for a chance!',
 };
 
 // Single source of truth for mode filters shared by listQueue() and stats().
-// Recurring sweeps (daily/weekly) live exclusively in the Daily tab.
+// Recurring sweeps (daily/weekly) live exclusively in Daily; Instagram lives in Instagram.
 export const MODE_PREDICATES = {
-  easy: "status = 'queued' AND difficulty = 'easy' AND frequency NOT IN ('daily', 'weekly')",
-  hard: "status = 'queued' AND difficulty = 'hard' AND frequency NOT IN ('daily', 'weekly')",
-  difficult: "status = 'queued' AND difficulty = 'difficult' AND frequency NOT IN ('daily', 'weekly')",
-  daily: "status = 'queued' AND frequency IN ('daily', 'weekly')",
+  easy: "status = 'queued' AND platform != 'instagram' AND difficulty = 'easy' AND frequency NOT IN ('daily', 'weekly')",
+  hard: "status = 'queued' AND platform != 'instagram' AND difficulty = 'hard' AND frequency NOT IN ('daily', 'weekly')",
+  difficult: "status = 'queued' AND platform != 'instagram' AND difficulty = 'difficult' AND frequency NOT IN ('daily', 'weekly')",
+  daily: "status = 'queued' AND platform != 'instagram' AND frequency IN ('daily', 'weekly')",
+  instagram: "status = 'queued' AND platform = 'instagram'",
   saved: "status = 'saved'",
   entered: "status = 'entered'",
 };
 
-export const MODE_KEYS = ['easy', 'hard', 'difficult', 'daily', 'saved'];
+export const MODE_KEYS = ['easy', 'hard', 'difficult', 'daily', 'instagram', 'saved'];
 
 // Single-statement upsert returning the row plus an exact insert/update flag.
 // Strictly advances updated_at on conflict so (created_at = updated_at) is 1 iff inserted.

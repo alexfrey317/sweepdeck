@@ -5,14 +5,28 @@ const DEFAULT_PROFILE = {
   firstName: '', lastName: '', email: '', phone: '',
   address1: '', address2: '', city: '', state: 'WI', zip: '',
   dobMonth: '', dobDay: '', dobYear: '',
-  igHandle: '', commentTemplate: 'Would love to win this! Entering for a chance!',
+  igHandle: '', igFriends: '', commentTemplate: 'Would love to win this! Entering for a chance!',
 };
 
 const PROFILE_KEY = 'sweepdeck_profile_v1';
 const TOKEN_KEY = 'sweepdeck_api_token_v1';
+const REALM_KEY = 'sweepdeck_realm_v1';
+const IG_PACE_KEY = 'sweepdeck_ig_pace_v1';
+const IG_HOURLY_LIMIT = 15;
+const IG_OPENERS = [
+  'Would love to win this!',
+  'Entering for a chance to win!',
+  'Count me in for this giveaway!',
+  'Fingers crossed for this one!',
+  'Such an awesome giveaway!',
+];
+
+const savedRealm = localStorage.getItem(REALM_KEY) === 'instagram' ? 'instagram' : 'web';
 
 const state = {
-  mode: 'easy',
+  realm: savedRealm,
+  lastWebMode: 'easy',
+  mode: savedRealm === 'instagram' ? 'instagram' : 'easy',
   category: 'all',
   items: [],
   history: [],
@@ -125,6 +139,76 @@ function summarizePrize(item) {
   return phrase;
 }
 
+function getIgHourlyCount() {
+  const cutoff = Date.now() - 3600e3;
+  try {
+    const times = JSON.parse(localStorage.getItem(IG_PACE_KEY) || '[]').filter(t => t > cutoff);
+    localStorage.setItem(IG_PACE_KEY, JSON.stringify(times));
+    return times.length;
+  } catch {
+    return 0;
+  }
+}
+
+function recordIgEntry() {
+  const cutoff = Date.now() - 3600e3;
+  try {
+    const times = JSON.parse(localStorage.getItem(IG_PACE_KEY) || '[]').filter(t => t > cutoff);
+    times.push(Date.now());
+    localStorage.setItem(IG_PACE_KEY, JSON.stringify(times));
+  } catch {}
+}
+
+function parseIgChecklist(item) {
+  const text = `${item.title || ''}\n${item.prize_summary || ''}\n${item.instructions || ''}`;
+  const steps = [];
+  const handles = [...new Set((text.match(/@[a-z0-9._]{2,30}/gi) || []).map(h => h.toLowerCase()))]
+    .filter(h => h !== '@sweepsplease')
+    .slice(0, 3);
+  if (handles.length) steps.push(`Follow ${handles.join(' ')}`);
+  else if (/\bfollow\b/i.test(text)) steps.push('Follow host');
+
+  if (/\blike\b/i.test(text) || !steps.length) steps.push('Like post');
+
+  const tagMatch = text.match(/tag\s+(\d+|a|one|two|three)\s+friend/i);
+  const tagWords = { a: 1, one: 1, two: 2, three: 3 };
+  const tagCount = tagMatch
+    ? Math.min(3, Number(tagMatch[1]) || tagWords[tagMatch[1].toLowerCase()] || 1)
+    : (/\b(tag|comment)\b/i.test(text) ? 1 : 0);
+  if (tagCount > 0) steps.push(`Tag ${tagCount} friend${tagCount > 1 ? 's' : ''}`);
+  if (/\bstory|stories\b/i.test(text)) steps.push('Bonus: Story');
+  if (/\blink in (?:our |their )?bio\b/i.test(text)) steps.push('Link in bio');
+  return { steps, tagCount };
+}
+
+function buildIgComment(item, tagCount) {
+  const custom = (state.profile.commentTemplate || '').trim();
+  const base = custom && custom !== DEFAULT_PROFILE.commentTemplate
+    ? custom
+    : IG_OPENERS[Number(item.id || 0) % IG_OPENERS.length];
+  const friends = String(state.profile.igFriends || '')
+    .split(/[\s,;]+/)
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(s => (s.startsWith('@') ? s : `@${s}`));
+  if (!friends.length || tagCount <= 0) return base;
+  const start = Number(item.id || 0) % friends.length;
+  const picked = [];
+  for (let i = 0; i < Math.min(tagCount, friends.length); i++) {
+    picked.push(friends[(start + i) % friends.length]);
+  }
+  return `${base} ${picked.join(' ')}`;
+}
+
+function applyRealmUI() {
+  const isIg = state.realm === 'instagram';
+  document.body.classList.toggle('ig-mode', isIg);
+  document.querySelectorAll('.realm').forEach(b => b.classList.toggle('active', b.dataset.realm === state.realm));
+  $('modeTabs').classList.toggle('hidden', isIg);
+  $('btnMoveGroup').classList.toggle('hidden', isIg);
+  $('btnEnter').innerHTML = isIg ? '📸<span>Open IG</span>' : '⚡<span>Open &amp; Fill</span>';
+}
+
 function renderDeck() {
   const deck = $('deck');
   deck.innerHTML = '';
@@ -150,20 +234,26 @@ function renderDeck() {
     const cats = (item.categories || []).map(c => `<span class="badge cat">${esc(c)}</span>`).join('');
     const host = (() => { try { return new URL(item.url).hostname.replace(/^www\./, ''); } catch { return item.source; } })();
 
+    const isIg = item.platform === 'instagram' || state.realm === 'instagram';
+    const igInfo = isIg ? parseIgChecklist(item) : null;
+    const igComment = isIg ? buildIgComment(item, igInfo.tagCount) : '';
+
     card.innerHTML = `
-      <div class="stamp enter">OPEN &amp; FILL</div>
+      <div class="stamp enter">${isIg ? 'OPEN IG' : 'OPEN &amp; FILL'}</div>
       <div class="stamp skip">SKIP</div>
       <div class="stamp save">SAVE</div>
       <div>
         <div class="card-badges">
-          <span class="badge ${esc(item.difficulty)}">${esc(item.difficulty)}</span>
+          <span class="badge ${esc(item.difficulty)}">${isIg ? 'instagram' : esc(item.difficulty)}</span>
           ${arv ? `<span class="badge arv">${esc(arv)}</span>` : ''}
           ${item.frequency !== 'once' ? `<span class="badge freq">${esc(item.frequency)}</span>` : ''}
           ${cats}
         </div>
         <h2>${esc(item.title)}</h2>
         <div class="prize-line" title="${esc(summarizePrize(item))}"><span class="prize-tag">WIN</span><span class="prize-text">${esc(summarizePrize(item))}</span></div>
+        ${isIg ? `<div class="ig-checklist">${igInfo.steps.map(s => `<span class="ig-step">✓ ${esc(s)}</span>`).join('')}</div>` : ''}
         <p class="card-summary">${esc(item.prize_summary || item.instructions || 'Swipe right to open & prefill.')}</p>
+        ${isIg ? `<div class="ig-comment-box"><span class="ig-comment-text" title="${esc(igComment)}">${esc(igComment)}</span><button type="button" class="copy-btn" data-copy>Copy</button></div>` : ''}
       </div>
       <div>
         <div class="card-meta">
@@ -175,7 +265,7 @@ function renderDeck() {
         <div class="card-links">
           <a href="${esc(item.url)}" target="_blank" rel="noopener">Direct Link ↗</a>
           ${item.rules_url ? `<a href="${esc(item.rules_url)}" target="_blank" rel="noopener">Official Rules ↗</a>` : ''}
-          ${item.difficulty === 'hard' ? `<button type="button" class="copy-btn" data-copy>Copy Comment Snippet</button>` : ''}
+          ${!isIg && item.difficulty === 'hard' ? `<button type="button" class="copy-btn" data-copy>Copy Comment Snippet</button>` : ''}
         </div>
       </div>
     `;
@@ -184,10 +274,11 @@ function renderDeck() {
       attachDrag(card, item);
       card.querySelector('[data-copy]')?.addEventListener('click', async e => {
         e.stopPropagation();
-        const snippet = state.profile.commentTemplate || 'Entering for a chance to win!';
+        const snippet = isIg ? igComment : (state.profile.commentTemplate || 'Entering for a chance to win!');
         await navigator.clipboard.writeText(snippet).catch(() => {});
+        const orig = e.target.textContent;
         e.target.textContent = 'Copied!';
-        setTimeout(() => { e.target.textContent = 'Copy Comment Snippet'; }, 1200);
+        setTimeout(() => { e.target.textContent = orig; }, 1200);
       });
     }
     deck.appendChild(card);
@@ -268,10 +359,14 @@ function openAndPrefill(item) {
     actOnTop('save');
     return;
   }
+  const isIg = item.platform === 'instagram' || state.realm === 'instagram';
+  const igComment = isIg ? buildIgComment(item, parseIgChecklist(item).tagCount) : '';
+  if (isIg && igComment) navigator.clipboard?.writeText(igComment).catch(() => {});
   setPending(item);
   const sweep = { id: item.id, url: item.url, platform: item.platform, title: item.title };
+  const profilePayload = isIg ? { ...state.profile, commentTemplate: igComment } : state.profile;
   if (state.nativeReady && window.webkit?.messageHandlers?.sweepdeck?.postMessage) {
-    window.webkit.messageHandlers.sweepdeck.postMessage({ type: 'open', sweep, profile: state.profile });
+    window.webkit.messageHandlers.sweepdeck.postMessage({ type: 'open', sweep, profile: profilePayload });
   } else {
     window.open(item.url, 'sweepdeck_entry', 'noopener');
   }
@@ -297,6 +392,7 @@ async function actOnTop(action, explicitId = null, extra = {}) {
       method: 'POST',
       body: JSON.stringify({ action, ...extra }),
     });
+    if (action === 'enter' && state.realm === 'instagram') recordIgEntry();
   } finally {
     state.inFlight.delete(targetId);
   }
@@ -342,8 +438,16 @@ async function loadQueue() {
 
 async function refreshStats() {
   const s = await api('/api/stats');
-  $('todayStat').textContent = `${s.enteredToday} today`;
-  for (const key of ['easy', 'hard', 'difficult', 'daily', 'saved']) {
+  const pill = $('todayStat');
+  if (state.realm === 'instagram') {
+    const hr = getIgHourlyCount();
+    pill.textContent = `${hr}/${IG_HOURLY_LIMIT} hr · ${s.enteredToday}d`;
+    pill.classList.toggle('warn', hr >= 12);
+  } else {
+    pill.textContent = `${s.enteredToday} today`;
+    pill.classList.remove('warn');
+  }
+  for (const key of ['easy', 'hard', 'difficult', 'daily', 'instagram', 'saved']) {
     const el = document.querySelector(`[data-cnt="${key}"]`);
     if (el) el.textContent = s[key] ?? 0;
   }
@@ -422,10 +526,24 @@ window.__sweepdeckNativeReceive = msg => {
 };
 
 // UI Wiring
+$('realmSwitch').addEventListener('click', e => {
+  const btn = e.target.closest('.realm');
+  if (!btn || btn.dataset.realm === state.realm) return;
+  if (state.realm === 'web') state.lastWebMode = state.mode;
+  state.realm = btn.dataset.realm;
+  localStorage.setItem(REALM_KEY, state.realm);
+  state.mode = state.realm === 'instagram' ? 'instagram' : state.lastWebMode;
+  document.querySelectorAll('.mode').forEach(b => b.classList.toggle('active', b.dataset.mode === state.mode));
+  applyRealmUI();
+  setPending(null);
+  Promise.all([loadQueue(), refreshStats()]).catch(() => {});
+});
+
 $('modeTabs').addEventListener('click', e => {
   const btn = e.target.closest('.mode');
   if (!btn) return;
   state.mode = btn.dataset.mode;
+  state.lastWebMode = state.mode;
   document.querySelectorAll('.mode').forEach(b => b.classList.toggle('active', b === btn));
   setPending(null);
   loadQueue();
@@ -536,6 +654,7 @@ if ('serviceWorker' in navigator) {
 }
 
 // Initial boot: in iOS WKWebView, wait for Keychain token delivery via __sweepdeckNativeReceive('ready').
+applyRealmUI();
 updateBridgeBadge();
 window.postMessage({ type: 'SWEEPDECK_PING' }, location.origin);
 if (!state.nativeReady || state.apiToken) {

@@ -168,6 +168,22 @@ describe('db queue and recurring re-queue', () => {
       assert.throws(() => store.applyAction(sweep.id, 'skip', tomorrow + 5000, { reason: 'bogus' }));
       assert.throws(() => store.applyAction(sweep.id, 'reclassify', tomorrow + 5000, { target: 'bogus' }));
 
+      // Instagram sweeps live exclusively in the Instagram mode, not Web Hard.
+      store.upsertSweep({
+        url: 'https://www.instagram.com/p/TestIg123',
+        source: 'ig-detector',
+        title: 'Win a $500 Gift Card',
+        prizeSummary: 'Follow @brand and tag 2 friends',
+        arvUsd: 500,
+        categories: ['gift card'],
+        difficulty: 'hard',
+        platform: 'instagram',
+        frequency: 'once',
+      }, NOW);
+      assert.equal(store.listQueue({ mode: 'instagram', nowMs: NOW }).length, 1);
+      assert.equal(store.listQueue({ mode: 'hard', nowMs: NOW }).length, 0);
+      assert.equal(store.stats(NOW).instagram, 1);
+
       const saved = store.saveProfile({ firstName: 'Alex', state: 'WI', email: 'alex@example.com' });
       assert.equal(saved.firstName, 'Alex');
       assert.equal(store.getProfile().email, 'alex@example.com');
@@ -505,6 +521,38 @@ describe('Deterministic autofill engine', () => {
     bannerBtnClicked = false;
     assert.equal(sandbox.__sweepdeckAutofill.autoAcceptCookies(cookieDoc), false);
     assert.equal(bannerBtnClicked, false);
+
+    // Instagram comment pre-fill fills textarea without clicking Post/Like/Follow.
+    let igPostClicked = false;
+    const igBox = {
+      tagName: 'TEXTAREA',
+      type: 'textarea',
+      value: '',
+      disabled: false,
+      readOnly: false,
+      getAttribute: () => 'Add a comment…',
+      getBoundingClientRect: () => ({ width: 220, height: 40 }),
+      dispatchEvent() {},
+    };
+    const igSandbox = {
+      globalThis: {},
+      location: { hostname: 'www.instagram.com' },
+      document: {
+        querySelector: sel => (sel.includes('comment') ? igBox : null),
+        querySelectorAll: () => [],
+      },
+      window: {},
+    };
+    igSandbox.globalThis = igSandbox;
+    runInNewContext(code, igSandbox);
+    const igRes = igSandbox.__sweepdeckAutofill.runFill({
+      allowedHost: 'instagram.com',
+      profile: { commentTemplate: 'Would love to win! @sam @alex' },
+      sweep: { id: 99, platform: 'instagram' },
+    });
+    assert.equal(igRes.count, 1);
+    assert.equal(igBox.value, 'Would love to win! @sam @alex');
+    assert.equal(igPostClicked, false);
   });
 });
 

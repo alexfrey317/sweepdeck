@@ -9,6 +9,111 @@
   --red: #ef4444;
   --amber: #f59e0b;
   --sky: #38bdf8;
+  --ig-pink: #ec4899;
+}
+
+body.ig-mode {
+  --bg: #1c0b18;
+  --panel: #2a1225;
+  --card: #361730;
+  --border: rgba(244, 114, 182, 0.22);
+  --muted: #d8a7c4;
+  --green: #ec4899;
+  --sky: #f9a8d4;
+  background: radial-gradient(circle at top, #3b1332 0%, #1c0b18 65%);
+}
+
+body.ig-mode .btn.primary,
+body.ig-mode .action-btn.enter,
+body.ig-mode .prize-tag {
+  background: linear-gradient(135deg, #ec4899, #f43f5e);
+  color: #fff;
+}
+
+body.ig-mode .prize-line,
+body.ig-mode .pending-bar {
+  background: rgba(236, 72, 153, 0.16);
+  border-color: rgba(244, 114, 182, 0.45);
+  color: #fce7f3;
+}
+
+body.ig-mode .pill.warn {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fcd34d;
+}
+
+.realm-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 4px;
+}
+.realm {
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background 120ms ease, color 120ms ease, transform 80ms ease;
+}
+.realm.active {
+  background: rgba(34, 197, 94, 0.2);
+  color: var(--text);
+}
+.realm.ig.active {
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.35), rgba(244, 63, 94, 0.28));
+  color: #fff;
+}
+.realm .cnt {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.ig-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 8px;
+}
+.ig-step {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(236, 72, 153, 0.18);
+  border: 1px solid rgba(244, 114, 182, 0.35);
+  color: #fbcfe8;
+}
+.ig-comment-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: #fce7f3;
+}
+.ig-comment-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 * { box-sizing: border-box; }

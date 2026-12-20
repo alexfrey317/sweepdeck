@@ -86,6 +86,7 @@ export function createD1Store(db) {
         hard: counts.hard || 0,
         difficult: counts.difficult || 0,
         daily: counts.daily || 0,
+        instagram: counts.instagram || 0,
         saved: counts.saved || 0,
         enteredToday: counts.enteredToday || 0,
         totalEntries: counts.totalEntries || 0,
