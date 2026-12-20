@@ -319,6 +319,46 @@
     }
   }
 
+  const AD_HIDE_CSS = [
+    'ins.adsbygoogle',
+    '[id^="google_ads_iframe"]',
+    '[id^="div-gpt-ad"]',
+    '[data-ad-slot]',
+    '[data-google-query-id]',
+    'iframe[src*="doubleclick.net"]',
+    'iframe[src*="googlesyndication.com"]',
+    'iframe[src*="amazon-adsystem.com"]',
+    'iframe[src*="adnxs.com"]',
+    'iframe[src*="rubiconproject.com"]',
+    'iframe[src*="pubmatic.com"]',
+    'iframe[src*="taboola.com"]',
+    'iframe[src*="outbrain.com"]',
+    '.OUTBRAIN',
+    '[id^="taboola-"]',
+    '[class*="taboola"]',
+    '[class*="adthrive"]',
+    '[class*="raptive-"]',
+    '[class*="mv-ad-"]',
+    '[id^="mediavine-"]',
+    '[id^="ezoic-pub-ad"]',
+    '.ezoic-ad',
+    '.ez-video-wrap',
+    '[class*="sticky-ad"]',
+    '[id*="sticky-ad"]',
+    '[class*="ad-sticky"]',
+    '[id^="adhesion"]',
+  ].join(',');
+
+  function injectAdBlockerCss(doc) {
+    if (!doc?.head && !doc?.documentElement) return;
+    if (doc.getElementById?.('sweepdeck-adblock-css')) return;
+    const style = doc.createElement?.('style');
+    if (!style) return;
+    style.id = 'sweepdeck-adblock-css';
+    style.textContent = `${AD_HIDE_CSS}{display:none!important;visibility:hidden!important;height:0!important;min-height:0!important;overflow:hidden!important;pointer-events:none!important;}`;
+    (doc.head || doc.documentElement).appendChild?.(style);
+  }
+
   function wireSubmit(doc, { sweep, submitBtn, targetForm }) {
     if (submitBtn) {
       if (submitBtn.style) {
@@ -352,6 +392,7 @@
     const frameAllowed = !allowed || host === allowed || host.endsWith(`.${allowed}`)
       || widgets.some(w => host === w || host.endsWith(`.${w}`));
     if (!frameAllowed) return { ok: true, count: 0, filled: [] };
+    injectAdBlockerCss(document);
     const res = fillDocument(document, {
       profile: payload.profile || {},
       platform: payload.sweep?.platform || 'generic',

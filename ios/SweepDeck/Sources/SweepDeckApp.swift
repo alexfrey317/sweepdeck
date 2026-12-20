@@ -51,14 +51,24 @@ final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
+// Native WebKit content blocker: strips third-party ad networks, programmatic bidders,
+// trackers, and ad containers in C++ before first paint. First-party sponsor pages,
+// forms, and captchas (reCAPTCHA, hCaptcha, Turnstile) are never blocked.
 private let trackerBlockRulesJSON = """
 [
   {
     "trigger": {
-      "url-filter": "^https?://([^/]+\\\\.)?(googletagmanager\\\\.com|google-analytics\\\\.com|doubleclick\\\\.net|googlesyndication\\\\.com|googleadservices\\\\.com|connect\\\\.facebook\\\\.net|analytics\\\\.tiktok\\\\.com|bat\\\\.bing\\\\.com|snap\\\\.licdn\\\\.com|static\\\\.hotjar\\\\.com|criteo\\\\.com|criteo\\\\.net|taboola\\\\.com|outbrain\\\\.com|clarity\\\\.ms|fullstory\\\\.com|quantserve\\\\.com|adroll\\\\.com|scorecardresearch\\\\.com|newrelic\\\\.com|nr-data\\\\.net)/",
+      "url-filter": "^https?://([^/]+\\\\.)?(googletagmanager\\\\.com|google-analytics\\\\.com|doubleclick\\\\.net|googlesyndication\\\\.com|googleadservices\\\\.com|adservice\\\\.google\\\\.com|imasdk\\\\.googleapis\\\\.com|2mdn\\\\.net|connect\\\\.facebook\\\\.net|analytics\\\\.tiktok\\\\.com|bat\\\\.bing\\\\.com|snap\\\\.licdn\\\\.com|static\\\\.hotjar\\\\.com|criteo\\\\.com|criteo\\\\.net|taboola\\\\.com|outbrain\\\\.com|clarity\\\\.ms|fullstory\\\\.com|quantserve\\\\.com|adroll\\\\.com|scorecardresearch\\\\.com|newrelic\\\\.com|nr-data\\\\.net|amazon-adsystem\\\\.com|adnxs\\\\.com|rubiconproject\\\\.com|pubmatic\\\\.com|openx\\\\.net|casalemedia\\\\.com|indexww\\\\.com|33across\\\\.com|sharethrough\\\\.com|triplelift\\\\.com|lijit\\\\.com|sovrn\\\\.com|smartadserver\\\\.com|media\\\\.net|bidswitch\\\\.net|adsrvr\\\\.org|rlcdn\\\\.com|crwdcntrl\\\\.net|demdex\\\\.net|bluekai\\\\.com|krxd\\\\.net|exelator\\\\.com|lotame\\\\.com|mediavine\\\\.com|adthrive\\\\.com|cafemedia\\\\.com|raptive\\\\.com|ezoic\\\\.net|ezodn\\\\.com|freestar\\\\.com|nitropay\\\\.com|mgid\\\\.com|revcontent\\\\.com|zergnet\\\\.com|connatix\\\\.com|gumgum\\\\.com|yieldmo\\\\.com|teads\\\\.tv|spotxchange\\\\.com|springserve\\\\.com|moatads\\\\.com|doubleverify\\\\.com|adsafeprotected\\\\.com|serving-sys\\\\.com|flashtalking\\\\.com|innovid\\\\.com|popads\\\\.net|popcash\\\\.net|propellerads\\\\.com)/",
       "load-type": ["third-party"]
     },
     "action": { "type": "block" }
+  },
+  {
+    "trigger": { "url-filter": ".*" },
+    "action": {
+      "type": "css-display-none",
+      "selector": "ins.adsbygoogle, [id^='google_ads_iframe'], [id^='div-gpt-ad'], [data-ad-slot], [data-google-query-id], .OUTBRAIN, [id^='taboola-'], [class*='adthrive'], [class*='raptive-'], [class*='mv-ad-'], [id^='mediavine-'], [id^='ezoic-pub-ad'], .ezoic-ad, [class*='sticky-ad'], [id*='sticky-ad']"
+    }
   }
 ]
 """
@@ -87,7 +97,7 @@ final class AppModel: ObservableObject {
             self.autofillScript = src
         }
         WKContentRuleListStore.default().compileContentRuleList(
-            forIdentifier: "sweepdeck-trackers-v1",
+            forIdentifier: "sweepdeck-adblock-v2",
             encodedContentRuleList: trackerBlockRulesJSON
         ) { [weak self] list, _ in
             DispatchQueue.main.async { self?.trackerRuleList = list }
